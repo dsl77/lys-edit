@@ -127,7 +127,7 @@ h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: 
 .bar > div { height: 100%; border-radius: 3px; background: var(--accent); }
 .kbd { font-family: ui-monospace, monospace; font-size: 11px; padding: 1px 5px; border: 1px solid var(--line-2); border-radius: 4px; }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); text-align: center; padding: 32px; }
-.toast { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); padding: 10px 16px; z-index: 10; }
+.toast { position: fixed; bottom: 20px; right: 20px; padding: 10px 16px; z-index: 10; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 @media (max-width: 1100px) {

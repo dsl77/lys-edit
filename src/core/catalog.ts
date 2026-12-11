@@ -1,7 +1,8 @@
 import { createStore, del, delMany, get, set, setMany } from 'idb-keyval'
 import { defaultAdjustments } from './adjustments'
 import { analyze, groupBursts } from './analysis'
-import type { AssetMeta, Preset } from './types'
+import { exifDate, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview } from './raw'
+import type { AssetMeta, CameraInfo, Preset } from './types'
 
 /**
  * Catálogo local no IndexedDB do navegador. Os originais nunca são alterados:
@@ -90,13 +91,9 @@ export async function importFiles(
     progress.current = file.name
     onProgress({ ...progress })
     try {
-      if (!SUPPORTED_TYPES.includes(file.type)) {
-        progress.skipped.push({
-          name: file.name,
-          reason: /\.(cr2|cr3|nef|arw|raf|dng|orf|rw2|iiq|3fr)$/i.test(file.name)
-            ? 'RAW: suportado na versão desktop'
-            : 'formato não suportado',
-        })
+      const isRaw = isRawName(file.name)
+      if (!isRaw && !SUPPORTED_TYPES.includes(file.type)) {
+        progress.skipped.push({ name: file.name, reason: 'formato não suportado' })
         continue
       }
       const hash = await sha256(file)
@@ -104,7 +101,28 @@ export async function importFiles(
         progress.skipped.push({ name: file.name, reason: 'já está no catálogo' })
         continue
       }
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      let raw: CameraInfo | undefined
+      let width: number
+      let height: number
+      let capturedAt = file.lastModified
+      let bitmap: ImageBitmap
+      if (isRaw) {
+        // RAW: metadados e prévia embutida pelo núcleo Rust (rápido, sem revelar).
+        const info = await rawInfo(file)
+        ;({ width, height } = orientedSize(info))
+        capturedAt = exifDate(info.captured_at) ?? capturedAt
+        raw = { make: info.make, model: info.model, lens: info.lens, iso: info.iso, exposureTime: info.exposure_time, fnumber: info.fnumber, focalLength: info.focal_length }
+        bitmap = await createImageBitmap(await rawPreview(file, 1024))
+        // Algumas câmeras embutem só uma prévia minúscula: aí a nitidez seria subestimada.
+        if (Math.max(bitmap.width, bitmap.height) < 800) {
+          bitmap.close()
+          bitmap = await rawDevelopBitmap(file, 1280)
+        }
+      } else {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+        width = bitmap.width
+        height = bitmap.height
+      }
       const thumb = await scaled(bitmap, 480, 'image/jpeg', 0.82)
       const thumbBlob = await thumb.blob()
       const sample = await scaled(bitmap, 640, 'image/jpeg')
@@ -119,12 +137,13 @@ export async function importFiles(
         id,
         name: file.name,
         size: file.size,
-        type: file.type,
-        width: bitmap.width,
-        height: bitmap.height,
-        capturedAt: file.lastModified,
+        type: file.type || 'image/x-raw',
+        width,
+        height,
+        capturedAt,
         importedAt: Date.now(),
         sha256: hash,
+        raw,
         rating: 0,
         flag: 'none',
         analysis,

@@ -59,6 +59,16 @@ export interface Version {
   createdAt: number
 }
 
+export interface CameraInfo {
+  make: string
+  model: string
+  lens?: string | null
+  iso?: number | null
+  exposureTime?: string | null
+  fnumber?: number | null
+  focalLength?: number | null
+}
+
 export interface AssetMeta {
   id: string
   name: string
@@ -69,6 +79,8 @@ export interface AssetMeta {
   capturedAt: number
   importedAt: number
   sha256: string
+  /** Presente quando o original é um arquivo RAW (revelado pelo núcleo Rust). */
+  raw?: CameraInfo
   rating: number // 0..5
   flag: Flag
   groupId?: string

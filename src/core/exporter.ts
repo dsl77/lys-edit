@@ -1,6 +1,6 @@
 import { zipSync } from 'fflate'
-import { getOriginal } from './catalog'
 import { Renderer } from './renderer'
+import { loadIntoRenderer } from './source'
 import type { AssetMeta } from './types'
 
 export type ExportFormat = 'image/jpeg' | 'image/png' | 'image/webp'
@@ -99,16 +99,13 @@ export class ExportJob {
         const asset = assets[i]
         const t0 = performance.now()
         try {
-          const blob = await getOriginal(asset.id)
-          if (!blob) throw new Error('original não encontrado')
-          const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' })
-          const limit = settings.longEdge > 0 ? settings.longEdge : Infinity
-          renderer.setImage(bitmap, limit)
-          bitmap.close()
+          await loadIntoRenderer(renderer, asset, settings.longEdge > 0 ? settings.longEdge : Infinity)
           renderer.render(asset.adjustments)
-          const final = new OffscreenCanvas(renderer.width, renderer.height)
+          const target = settings.longEdge > 0 ? Math.min(1, settings.longEdge / Math.max(renderer.width, renderer.height)) : 1
+          const final = new OffscreenCanvas(Math.round(renderer.width * target), Math.round(renderer.height * target))
           const ctx = final.getContext('2d')!
-          ctx.drawImage(canvas, 0, 0)
+          ctx.imageSmoothingQuality = 'high'
+          ctx.drawImage(canvas, 0, 0, final.width, final.height)
           if (settings.watermark.trim()) drawWatermark(ctx, final.width, final.height, settings.watermark, settings.watermarkOpacity)
           const result = await final.convertToBlob({ type: settings.format, quality: settings.quality / 100 })
           await sink.write(buildFileName(settings.nameTemplate, asset, i + 1, settings.format, used), result)

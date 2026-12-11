@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
-import { getOriginal } from '../core/catalog'
+import { viewableBlob } from '../core/source'
 import { groupSizes, suggestFlag } from '../core/suggest'
 import type { AssetMeta, Flag } from '../core/types'
 import { useThumb } from './useThumb'
@@ -60,7 +60,7 @@ function Loupe({ asset }: { asset: AssetMeta }) {
     let url: string | undefined
     let alive = true
     setFull(undefined)
-    getOriginal(asset.id).then((b) => {
+    viewableBlob(asset).then((b) => {
       if (!b || !alive) return
       url = URL.createObjectURL(b)
       setFull(url)
@@ -250,6 +250,14 @@ export function CullingView({ api }: { api: CatalogApi }) {
               {active.width} × {active.height} · {new Date(active.capturedAt).toLocaleString('pt-BR')}
               {groupMates.length > 1 && ` · grupo de ${groupMates.length}`}
             </div>
+            {active.raw && (
+              <div className="muted">
+                {active.raw.make} {active.raw.model}
+                {active.raw.lens ? ` · ${active.raw.lens}` : ''}
+                <br />
+                {[active.raw.iso && `ISO ${active.raw.iso}`, active.raw.exposureTime, active.raw.fnumber && `f/${active.raw.fnumber}`, active.raw.focalLength && `${active.raw.focalLength} mm`].filter(Boolean).join(' · ')}
+              </div>
+            )}
             {selection.size > 1 && <div className="muted">{selection.size} fotos selecionadas: estrelas e flags valem para todas.</div>}
             <div className="row">
               <button className="btn" onClick={() => setFlag('pick')} aria-pressed={active.flag === 'pick'}>

@@ -1,0 +1,26 @@
+[package]
+name = "lys-edit"
+version = "0.2.0"
+description = "LYS EDIT — app desktop"
+edition = "2024"
+
+[lib]
+name = "lys_edit_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+lys-core = { path = "../core-rs" }
+
+[patch.crates-io]
+rawler = { path = "../core-rs/vendor/rawler" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

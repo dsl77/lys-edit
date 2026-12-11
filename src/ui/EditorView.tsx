@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
-import { getOriginal } from '../core/catalog'
 import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/history'
 import { Renderer } from '../core/renderer'
+import { loadIntoRenderer } from '../core/source'
 import { HSL_BANDS, type Adjustments, type AssetMeta } from '../core/types'
 import { Histogram, Slider } from './controls'
 import { useThumb } from './useThumb'
@@ -64,15 +64,14 @@ export function EditorView({ api }: { api: CatalogApi }) {
     if (!asset) return
     let alive = true
     setReady(false)
-    getOriginal(asset.id)
-      .then((b) => (b ? createImageBitmap(b, { imageOrientation: 'from-image' }) : undefined))
-      .then((bmp) => {
-        if (!alive || !bmp || !rendererRef.current) return
-        rendererRef.current.setImage(bmp, PREVIEW_MAX)
-        bmp.close()
-        setReady(true)
+    setError(undefined)
+    const r = rendererRef.current
+    if (!r) return
+    loadIntoRenderer(r, asset, PREVIEW_MAX, () => alive)
+      .then(() => {
+        if (alive) setReady(true)
       })
-      .catch((e) => setError(String(e)))
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
     return () => {
       alive = false
     }
@@ -265,7 +264,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
             </div>
           )}
           <div className="glass float" style={{ top: 12, left: 12, display: error ? 'none' : undefined }}>
-            {before ? 'Antes' : 'Depois'} · {asset.name}
+            {ready ? (before ? 'Antes' : 'Depois') : asset.raw ? 'Revelando RAW…' : 'Carregando…'} · {asset.name}
           </div>
           {tech && renderMs !== undefined && (
             <div className="glass float quiet" style={{ top: 12, right: 12 }}>

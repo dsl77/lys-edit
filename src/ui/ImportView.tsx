@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { clearCatalog, importFiles, SUPPORTED_TYPES, type ImportProgress } from '../core/catalog'
+import { RAW_EXTENSIONS } from '../core/raw'
 import { forgetThumbs } from './useThumb'
 
 async function collectFiles(items: DataTransferItemList): Promise<File[]> {
@@ -88,13 +89,13 @@ export function ImportView({ api }: { api: CatalogApi }) {
           </button>
         </div>
         <p className="quiet" style={{ margin: 0 }}>
-          JPEG, PNG, WebP, AVIF. Arquivos RAW e tethering chegam com a versão desktop.
+          RAW de Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Pentax, Leica, Hasselblad, Phase One e DNG; também JPEG, PNG, WebP e AVIF.
         </p>
         <input
           ref={fileInput}
           type="file"
           multiple
-          accept={SUPPORTED_TYPES.join(',')}
+          accept={[...SUPPORTED_TYPES, ...RAW_EXTENSIONS.map((e) => `.${e}`)].join(',')}
           className="sr-only"
           onChange={(e) => {
             run([...(e.target.files ?? [])])
