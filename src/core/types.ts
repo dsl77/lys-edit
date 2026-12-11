@@ -1,0 +1,87 @@
+export type Flag = 'none' | 'pick' | 'reject'
+
+/** Oito faixas de cor do HSL, na ordem dos controles. */
+export const HSL_BANDS = ['Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Ciano', 'Azul', 'Roxo', 'Magenta'] as const
+
+export interface Adjustments {
+  // Balanço de branco
+  temperature: number // -100..100
+  tint: number // -100..100
+  // Tom
+  exposure: number // -5..5 EV
+  contrast: number // -100..100
+  highlights: number // -100..100
+  shadows: number // -100..100
+  whites: number // -100..100
+  blacks: number // -100..100
+  // Presença
+  vibrance: number // -100..100
+  saturation: number // -100..100
+  sharpen: number // 0..100
+  // HSL por faixa, -100..100
+  hslHue: number[]
+  hslSat: number[]
+  hslLum: number[]
+  // Separação de tons
+  splitShadowHue: number // 0..360
+  splitShadowSat: number // 0..100
+  splitHighlightHue: number
+  splitHighlightSat: number
+  splitBalance: number // -100..100
+  // Retrato
+  skinSmooth: number // 0..100
+  // Efeitos
+  vignette: number // -100..100
+}
+
+export interface Analysis {
+  sharpness: number // 0..100
+  exposure: number // brilho médio 0..100
+  clippedHigh: number // fração 0..1
+  clippedLow: number // fração 0..1
+  hash: string // dHash de 64 bits em hexadecimal
+  score: number // nota geral 0..100
+  issues: Issue[]
+}
+
+export type Issue = 'Desfocada' | 'Superexposta' | 'Subexposta'
+
+export interface HistoryEntry {
+  label: string
+  adjustments: Adjustments
+  at: number
+}
+
+export interface Version {
+  id: string
+  name: string
+  adjustments: Adjustments
+  createdAt: number
+}
+
+export interface AssetMeta {
+  id: string
+  name: string
+  size: number
+  type: string
+  width: number
+  height: number
+  capturedAt: number
+  importedAt: number
+  sha256: string
+  rating: number // 0..5
+  flag: Flag
+  groupId?: string
+  bestInGroup?: boolean
+  analysis?: Analysis
+  adjustments: Adjustments
+  history: HistoryEntry[]
+  historyIndex: number
+  versions: Version[]
+}
+
+export interface Preset {
+  id: string
+  name: string
+  adjustments: Partial<Adjustments>
+}

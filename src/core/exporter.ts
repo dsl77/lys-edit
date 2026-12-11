@@ -1,0 +1,221 @@
+import { zipSync } from 'fflate'
+import { getOriginal } from './catalog'
+import { Renderer } from './renderer'
+import type { AssetMeta } from './types'
+
+export type ExportFormat = 'image/jpeg' | 'image/png' | 'image/webp'
+
+export interface ExportSettings {
+  format: ExportFormat
+  quality: number // 1..100
+  longEdge: number // 0 = tamanho original
+  nameTemplate: string // tokens: {nome} {seq} {data} {estrelas}
+  watermark: string // vazio = sem marca d'água
+  watermarkOpacity: number // 0..100
+}
+
+export const DEFAULT_EXPORT: ExportSettings = {
+  format: 'image/jpeg',
+  quality: 90,
+  longEdge: 0,
+  nameTemplate: '{nome}',
+  watermark: '',
+  watermarkOpacity: 40,
+}
+
+const EXT: Record<ExportFormat, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+
+/** Monta o nome de saída a partir do modelo; garante nome único e seguro. */
+export function buildFileName(template: string, asset: Pick<AssetMeta, 'name' | 'capturedAt' | 'rating'>, seq: number, format: ExportFormat, used: Set<string>): string {
+  const base = asset.name.replace(/\.[^.]+$/, '')
+  const d = new Date(asset.capturedAt)
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  let name = (template || '{nome}')
+    .replaceAll('{nome}', base)
+    .replaceAll('{seq}', String(seq).padStart(4, '0'))
+    .replaceAll('{data}', date)
+    .replaceAll('{estrelas}', String(asset.rating))
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .trim()
+  if (!name) name = base
+  let candidate = `${name}.${EXT[format]}`
+  let n = 2
+  while (used.has(candidate.toLowerCase())) candidate = `${name}-${n++}.${EXT[format]}`
+  used.add(candidate.toLowerCase())
+  return candidate
+}
+
+/** Estimativa de tempo restante pela média dos itens concluídos. */
+export function estimateRemaining(durations: number[], remaining: number): number {
+  if (!durations.length) return 0
+  const recent = durations.slice(-20)
+  return (recent.reduce((a, b) => a + b, 0) / recent.length) * remaining
+}
+
+export interface JobState {
+  total: number
+  done: number
+  failed: { name: string; reason: string }[]
+  etaMs: number
+  status: 'rodando' | 'pausado' | 'cancelado' | 'concluído'
+  lastPreview?: string
+}
+
+export class ExportJob {
+  private paused = false
+  private cancelled = false
+  private resumeWaiters: (() => void)[] = []
+
+  pause() {
+    this.paused = true
+  }
+  resume() {
+    this.paused = false
+    this.resumeWaiters.splice(0).forEach((r) => r())
+  }
+  cancel() {
+    this.cancelled = true
+    this.resume()
+  }
+
+  async run(assets: AssetMeta[], settings: ExportSettings, sink: ExportSink, onUpdate: (s: JobState) => void): Promise<{ files: number }> {
+    const state: JobState = { total: assets.length, done: 0, failed: [], etaMs: 0, status: 'rodando' }
+    let files = 0
+    const used = new Set<string>()
+    const durations: number[] = []
+    const canvas = new OffscreenCanvas(1, 1)
+    const renderer = new Renderer(canvas)
+    onUpdate({ ...state })
+    try {
+      for (let i = 0; i < assets.length; i++) {
+        if (this.paused) {
+          onUpdate({ ...state, status: 'pausado' })
+          await new Promise<void>((r) => this.resumeWaiters.push(r))
+        }
+        if (this.cancelled) {
+          state.status = 'cancelado'
+          break
+        }
+        const asset = assets[i]
+        const t0 = performance.now()
+        try {
+          const blob = await getOriginal(asset.id)
+          if (!blob) throw new Error('original não encontrado')
+          const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' })
+          const limit = settings.longEdge > 0 ? settings.longEdge : Infinity
+          renderer.setImage(bitmap, limit)
+          bitmap.close()
+          renderer.render(asset.adjustments)
+          const final = new OffscreenCanvas(renderer.width, renderer.height)
+          const ctx = final.getContext('2d')!
+          ctx.drawImage(canvas, 0, 0)
+          if (settings.watermark.trim()) drawWatermark(ctx, final.width, final.height, settings.watermark, settings.watermarkOpacity)
+          const result = await final.convertToBlob({ type: settings.format, quality: settings.quality / 100 })
+          await sink.write(buildFileName(settings.nameTemplate, asset, i + 1, settings.format, used), result)
+          files++
+          if (i % 5 === 0 || i === assets.length - 1) {
+            const prev = await scaledPreview(final)
+            if (state.lastPreview) URL.revokeObjectURL(state.lastPreview)
+            state.lastPreview = URL.createObjectURL(prev)
+          }
+        } catch (err) {
+          state.failed.push({ name: asset.name, reason: err instanceof Error ? err.message : String(err) })
+        }
+        durations.push(performance.now() - t0)
+        state.done = i + 1
+        state.etaMs = estimateRemaining(durations, assets.length - state.done)
+        onUpdate({ ...state })
+      }
+      await sink.close()
+    } finally {
+      renderer.dispose()
+    }
+    if (state.status !== 'cancelado') state.status = 'concluído'
+    onUpdate({ ...state })
+    return { files }
+  }
+}
+
+/** Destino da exportação: uma pasta do computador ou arquivos ZIP baixados em partes. */
+export interface ExportSink {
+  label: string
+  write(name: string, data: Blob): Promise<void>
+  close(): Promise<void>
+}
+
+interface DirHandle {
+  name: string
+  getFileHandle(name: string, o: { create: boolean }): Promise<{ createWritable(): Promise<{ write(d: Blob): Promise<void>; close(): Promise<void> }> }>
+}
+
+export const canWriteToFolder = () => typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
+
+export async function folderSink(): Promise<ExportSink> {
+  const pick = (window as unknown as { showDirectoryPicker: (o: object) => Promise<DirHandle> }).showDirectoryPicker
+  const dir = await pick({ mode: 'readwrite' })
+  return {
+    label: `pasta "${dir.name}"`,
+    async write(name, data) {
+      const fh = await dir.getFileHandle(name, { create: true })
+      const w = await fh.createWritable()
+      await w.write(data)
+      await w.close()
+    },
+    async close() {},
+  }
+}
+
+/** Agrupa em ZIPs de até `perPart` arquivos para não estourar a memória em lotes grandes. */
+export function zipSink(baseName: string, download: (blob: Blob, name: string) => void, perPart = 100): ExportSink {
+  let entries: Record<string, [Uint8Array, { level: 0 }]> = {}
+  let count = 0
+  let part = 1
+  const flush = () => {
+    if (!count) return
+    // Imagens já são comprimidas: o ZIP só agrupa (nível 0) para ser rápido.
+    const zip = zipSync(entries as never)
+    download(new Blob([zip as BlobPart], { type: 'application/zip' }), `${baseName}-parte${part}.zip`)
+    part++
+    entries = {}
+    count = 0
+  }
+  return {
+    label: 'arquivo ZIP',
+    async write(name, data) {
+      entries[name] = [new Uint8Array(await data.arrayBuffer()), { level: 0 }]
+      count++
+      if (count >= perPart) flush()
+    },
+    async close() {
+      flush()
+    },
+  }
+}
+
+function drawWatermark(ctx: OffscreenCanvasRenderingContext2D, w: number, h: number, text: string, opacity: number) {
+  const size = Math.max(14, Math.round(Math.min(w, h) * 0.035))
+  ctx.save()
+  ctx.font = `600 ${size}px Inter, system-ui, sans-serif`
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'bottom'
+  ctx.fillStyle = `rgba(255,255,255,${opacity / 100})`
+  ctx.shadowColor = `rgba(0,0,0,${(opacity / 100) * 0.6})`
+  ctx.shadowBlur = size * 0.3
+  ctx.fillText(text, w - size, h - size)
+  ctx.restore()
+}
+
+async function scaledPreview(src: OffscreenCanvas) {
+  const s = Math.min(1, 480 / Math.max(src.width, src.height))
+  const c = new OffscreenCanvas(Math.round(src.width * s), Math.round(src.height * s))
+  c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height)
+  return c.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
+}
+
+export function formatDuration(ms: number): string {
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} min ${s % 60} s`
+  return `${Math.floor(m / 60)} h ${m % 60} min`
+}

@@ -1,0 +1,315 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CatalogApi } from '../App'
+import { getOriginal } from '../core/catalog'
+import { groupSizes, suggestFlag } from '../core/suggest'
+import type { AssetMeta, Flag } from '../core/types'
+import { useThumb } from './useThumb'
+
+type Filter = 'todas' | 'escolhidas' | 'rejeitadas' | 'sugeridas' | 'problemas' | 'sem-marca'
+
+const FILTERS: [Filter, string][] = [
+  ['todas', 'Todas'],
+  ['sugeridas', 'Sugeridas pela IA'],
+  ['escolhidas', 'Escolhidas'],
+  ['sem-marca', 'Sem marcação'],
+  ['problemas', 'Com problemas'],
+  ['rejeitadas', 'Rejeitadas'],
+]
+
+const stars = (n: number) => (n ? '★'.repeat(n) : '☆')
+
+function Cell({ asset, active, selected, onClick, onOpen }: { asset: AssetMeta; active: boolean; selected: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void }) {
+  const url = useThumb(asset.id)
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+  const a = asset.analysis
+  return (
+    <button
+      ref={ref}
+      className={`cell ${active ? 'active' : ''} ${selected ? 'selected' : ''} ${asset.flag === 'reject' ? 'rejected' : ''}`}
+      onClick={onClick}
+      onDoubleClick={onOpen}
+      aria-label={`${asset.name}, ${asset.rating} estrelas${asset.flag === 'pick' ? ', escolhida' : asset.flag === 'reject' ? ', rejeitada' : ''}`}
+      aria-pressed={selected}
+    >
+      {url && <img src={url} alt="" loading="lazy" />}
+      <div className="badges">
+        {asset.bestInGroup && <span className="badge best">Melhor do grupo</span>}
+        {a?.issues.map((i) => (
+          <span key={i} className="badge issue">
+            {i}
+          </span>
+        ))}
+      </div>
+      <div className="meta">
+        <span>{stars(asset.rating)}</span>
+        <span className={asset.flag === 'pick' ? 'flag-pick' : asset.flag === 'reject' ? 'flag-reject' : 'quiet'}>
+          {asset.flag === 'pick' ? '● escolhida' : asset.flag === 'reject' ? '✕ rejeitada' : a ? `nota ${a.score}` : ''}
+        </span>
+      </div>
+    </button>
+  )
+}
+
+function Loupe({ asset }: { asset: AssetMeta }) {
+  const thumb = useThumb(asset.id)
+  const [full, setFull] = useState<string>()
+  useEffect(() => {
+    let url: string | undefined
+    let alive = true
+    setFull(undefined)
+    getOriginal(asset.id).then((b) => {
+      if (!b || !alive) return
+      url = URL.createObjectURL(b)
+      setFull(url)
+    })
+    return () => {
+      alive = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [asset.id])
+  return (
+    <div className="stage">
+      {(full ?? thumb) && <img src={full ?? thumb} alt={asset.name} />}
+      <div className="glass float" style={{ top: 12, left: 12 }}>
+        {asset.name}
+      </div>
+    </div>
+  )
+}
+
+export function CullingView({ api }: { api: CatalogApi }) {
+  const { assets, activeId, setActiveId, selection, setSelection, update, updateMany, notify } = api
+  const [filter, setFilter] = useState<Filter>('todas')
+  const [loupe, setLoupe] = useState(false)
+  const [thumbSize, setThumbSize] = useState(180)
+  const [undoFlags, setUndoFlags] = useState<Map<string, Flag>>()
+  const sizes = useMemo(() => groupSizes(assets), [assets])
+
+  const visible = useMemo(() => {
+    const sorted = [...assets].sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name))
+    return sorted.filter((a) => {
+      switch (filter) {
+        case 'escolhidas':
+          return a.flag === 'pick'
+        case 'rejeitadas':
+          return a.flag === 'reject'
+        case 'sem-marca':
+          return a.flag === 'none'
+        case 'problemas':
+          return !!a.analysis?.issues.length
+        case 'sugeridas':
+          return suggestFlag(a, sizes.get(a.groupId ?? '') ?? 1) === 'pick'
+        default:
+          return true
+      }
+    })
+  }, [assets, filter, sizes])
+
+  const active = assets.find((a) => a.id === activeId) ?? visible[0]
+  const activeIndex = visible.findIndex((a) => a.id === active?.id)
+
+  const targets = () => (selection.size > 1 ? [...selection] : active ? [active.id] : [])
+
+  const setFlag = (flag: Flag) => {
+    const ids = targets()
+    updateMany(ids, (a) => ({ ...a, flag: a.flag === flag && ids.length === 1 ? 'none' : flag }))
+    if (ids.length === 1) move(1)
+  }
+  const setRating = (n: number) => updateMany(targets(), (a) => ({ ...a, rating: n }))
+  const move = (d: number) => {
+    if (!visible.length) return
+    const i = Math.max(0, Math.min(visible.length - 1, (activeIndex < 0 ? 0 : activeIndex) + d))
+    setActiveId(visible[i].id)
+    setSelection(new Set([visible[i].id]))
+  }
+
+  const acceptSuggestions = () => {
+    const scope = selection.size > 1 ? assets.filter((a) => selection.has(a.id)) : visible
+    const prev = new Map(scope.map((a) => [a.id, a.flag]))
+    let picks = 0
+    let rejects = 0
+    const decided = new Map<string, Flag>()
+    for (const a of scope) {
+      const f = suggestFlag(a, sizes.get(a.groupId ?? '') ?? 1)
+      if (f === 'pick') picks++
+      if (f === 'reject') rejects++
+      if (f !== 'none') decided.set(a.id, f)
+    }
+    updateMany(decided.keys(), (a) => ({ ...a, flag: decided.get(a.id)! }))
+    setUndoFlags(prev)
+    notify(`IA aplicada: ${picks} escolhidas e ${rejects} rejeitadas. Use "Desfazer sugestões" se quiser voltar.`)
+  }
+  const revertSuggestions = () => {
+    if (!undoFlags) return
+    updateMany(undoFlags.keys(), (a) => ({ ...a, flag: undoFlags.get(a.id)! }))
+    setUndoFlags(undefined)
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key.toLowerCase() === 'a') {
+          e.preventDefault()
+          setSelection(new Set(visible.map((a) => a.id)))
+        }
+        return
+      }
+      const k = e.key.toLowerCase()
+      const cols = loupe ? 1 : Math.max(1, Math.floor((document.querySelector('.grid')?.clientWidth ?? 800) / (thumbSize + 10)))
+      if (k === 'arrowright') move(1)
+      else if (k === 'arrowleft') move(-1)
+      else if (k === 'arrowdown') move(cols)
+      else if (k === 'arrowup') move(-cols)
+      else if (k === 'p') setFlag('pick')
+      else if (k === 'x') setFlag('reject')
+      else if (k === 'u') updateMany(targets(), (a) => ({ ...a, flag: 'none' }))
+      else if (/^[0-5]$/.test(k)) setRating(Number(k))
+      else if (k === ' ') setLoupe((v) => !v)
+      else if (k === 'enter' && active) api.go('editar')
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  if (!assets.length)
+    return (
+      <div className="glass empty">
+        <h2>Nenhuma foto no catálogo</h2>
+        <button className="btn primary" onClick={() => api.go('importar')}>
+          Importar fotos
+        </button>
+      </div>
+    )
+
+  const clickCell = (a: AssetMeta, e: React.MouseEvent) => {
+    if (e.shiftKey && active) {
+      const i0 = visible.findIndex((v) => v.id === active.id)
+      const i1 = visible.findIndex((v) => v.id === a.id)
+      const [s, t] = i0 < i1 ? [i0, i1] : [i1, i0]
+      setSelection(new Set(visible.slice(s, t + 1).map((v) => v.id)))
+    } else if (e.ctrlKey || e.metaKey) {
+      const next = new Set(selection)
+      if (next.has(a.id)) next.delete(a.id)
+      else next.add(a.id)
+      setSelection(next)
+    } else {
+      setSelection(new Set([a.id]))
+    }
+    setActiveId(a.id)
+  }
+
+  const groupMates = active?.groupId ? assets.filter((a) => a.groupId === active.groupId) : []
+  const an = active?.analysis
+
+  return (
+    <div className="workspace">
+      <main className="main">
+        <div className="glass toolbar">
+          {FILTERS.map(([id, label]) => (
+            <button key={id} className="chip" aria-pressed={filter === id} onClick={() => setFilter(id)}>
+              {label}
+            </button>
+          ))}
+          <div className="spacer" />
+          <label className="row quiet">
+            Tamanho
+            <input type="range" min={120} max={320} value={thumbSize} onChange={(e) => setThumbSize(Number(e.target.value))} aria-label="Tamanho das miniaturas" />
+          </label>
+          {undoFlags && (
+            <button className="btn" onClick={revertSuggestions}>
+              Desfazer sugestões
+            </button>
+          )}
+          <button className="btn primary" onClick={acceptSuggestions} title="Aplica as sugestões da IA às fotos visíveis (ou às selecionadas)">
+            Aceitar sugestões da IA
+          </button>
+        </div>
+        {loupe && active ? (
+          <Loupe asset={active} />
+        ) : (
+          <div className="grid" style={{ ['--thumb' as string]: `${thumbSize}px` }} role="grid" aria-label="Fotos">
+            {visible.map((a) => (
+              <Cell key={a.id} asset={a} active={a.id === active?.id} selected={selection.has(a.id)} onClick={(e) => clickCell(a, e)} onOpen={() => api.go('editar')} />
+            ))}
+            {!visible.length && <div className="empty">Nenhuma foto neste filtro.</div>}
+          </div>
+        )}
+      </main>
+
+      <aside className="glass panel side-r" aria-label="Análise da foto">
+        {active && (
+          <>
+            <h2 style={{ wordBreak: 'break-all' }}>{active.name}</h2>
+            <div className="quiet">
+              {active.width} × {active.height} · {new Date(active.capturedAt).toLocaleString('pt-BR')}
+              {groupMates.length > 1 && ` · grupo de ${groupMates.length}`}
+            </div>
+            {selection.size > 1 && <div className="muted">{selection.size} fotos selecionadas: estrelas e flags valem para todas.</div>}
+            <div className="row">
+              <button className="btn" onClick={() => setFlag('pick')} aria-pressed={active.flag === 'pick'}>
+                Escolher <span className="kbd">P</span>
+              </button>
+              <button className="btn warn" onClick={() => setFlag('reject')} aria-pressed={active.flag === 'reject'}>
+                Rejeitar <span className="kbd">X</span>
+              </button>
+            </div>
+            <div className="row" role="group" aria-label="Estrelas">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} className="btn small" aria-label={`${n} estrelas`} aria-pressed={active.rating >= n} onClick={() => update(active.id, (a) => ({ ...a, rating: a.rating === n ? 0 : n }))} style={{ color: active.rating >= n ? 'var(--accent)' : undefined }}>
+                  ★
+                </button>
+              ))}
+            </div>
+            <div className="divider" />
+            <h3>Análise automática</h3>
+            {an ? (
+              <>
+                {[
+                  ['Nitidez', an.sharpness],
+                  ['Exposição (brilho médio)', an.exposure],
+                  ['Nota geral', an.score],
+                ].map(([label, v]) => (
+                  <div className="score" key={label as string}>
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <span>{label}</span>
+                      <span className="quiet">{v}</span>
+                    </div>
+                    <div className="bar">
+                      <div style={{ width: `${v}%` }} />
+                    </div>
+                  </div>
+                ))}
+                <div className="quiet">
+                  Altas luzes estouradas: {(an.clippedHigh * 100).toFixed(1)}% · sombras empastadas: {(an.clippedLow * 100).toFixed(1)}%
+                </div>
+                <div className="muted">
+                  Sugestão: <strong>{{ pick: 'escolher', reject: 'rejeitar', none: 'sem sugestão' }[suggestFlag(active, sizes.get(active.groupId ?? '') ?? 1)]}</strong>
+                </div>
+              </>
+            ) : (
+              <div className="quiet">Sem análise.</div>
+            )}
+            <div className="divider" />
+            <h3>Atalhos</h3>
+            <div className="quiet" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              <span><span className="kbd">P</span> escolher</span>
+              <span><span className="kbd">X</span> rejeitar</span>
+              <span><span className="kbd">U</span> tirar marca</span>
+              <span><span className="kbd">0–5</span> estrelas</span>
+              <span><span className="kbd">Espaço</span> lupa</span>
+              <span><span className="kbd">Enter</span> editar</span>
+              <span><span className="kbd">Setas</span> navegar</span>
+              <span><span className="kbd">Ctrl+A</span> tudo</span>
+            </div>
+          </>
+        )}
+      </aside>
+    </div>
+  )
+}

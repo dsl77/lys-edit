@@ -1,0 +1,402 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CatalogApi } from '../App'
+import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
+import { getOriginal } from '../core/catalog'
+import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/history'
+import { Renderer } from '../core/renderer'
+import { HSL_BANDS, type Adjustments, type AssetMeta } from '../core/types'
+import { Histogram, Slider } from './controls'
+import { useThumb } from './useThumb'
+
+const PREVIEW_MAX = 2560
+
+function StripItem({ asset, active, selected, onClick }: { asset: AssetMeta; active: boolean; selected: boolean; onClick: (e: React.MouseEvent) => void }) {
+  const url = useThumb(asset.id)
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [active])
+  return (
+    <button ref={ref} className={`${active ? 'active' : ''} ${selected ? 'selected' : ''}`} onClick={onClick} aria-label={asset.name} aria-pressed={selected}>
+      {url && <img src={url} alt="" />}
+    </button>
+  )
+}
+
+export function EditorView({ api }: { api: CatalogApi }) {
+  const { assets, activeId, setActiveId, update, updateMany, selection, setSelection, notify, mode, presets, setPresets } = api
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const rendererRef = useRef<Renderer | null>(null)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState<string>()
+  const [before, setBefore] = useState(false)
+  const [showMask, setShowMask] = useState(false)
+  const [hist, setHist] = useState<ReturnType<Renderer['histogram']>>()
+  const [hslTab, setHslTab] = useState<'hslHue' | 'hslSat' | 'hslLum'>('hslHue')
+  const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
+  const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
+  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>(Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[])
+  const [renderMs, setRenderMs] = useState<number>()
+
+  const strip = useMemo(
+    () => [...assets].filter((a) => !onlyPicks || a.flag === 'pick' || a.id === activeId).sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)),
+    [assets, onlyPicks, activeId],
+  )
+  const asset = assets.find((a) => a.id === activeId) ?? strip[0]
+  const adj = asset?.adjustments
+
+  // Cria o renderizador uma vez.
+  useEffect(() => {
+    if (!canvasRef.current) return
+    try {
+      rendererRef.current = new Renderer(canvasRef.current)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+    return () => {
+      rendererRef.current?.dispose()
+      rendererRef.current = null
+    }
+  }, [])
+
+  // Carrega o original da foto ativa.
+  useEffect(() => {
+    if (!asset) return
+    let alive = true
+    setReady(false)
+    getOriginal(asset.id)
+      .then((b) => (b ? createImageBitmap(b, { imageOrientation: 'from-image' }) : undefined))
+      .then((bmp) => {
+        if (!alive || !bmp || !rendererRef.current) return
+        rendererRef.current.setImage(bmp, PREVIEW_MAX)
+        bmp.close()
+        setReady(true)
+      })
+      .catch((e) => setError(String(e)))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asset?.id])
+
+  // Renderiza a cada mudança, no máximo uma vez por quadro.
+  useEffect(() => {
+    const r = rendererRef.current
+    if (!ready || !r || !adj) return
+    const id = requestAnimationFrame(() => {
+      const t0 = performance.now()
+      r.render(before ? defaultAdjustments() : adj, { showMask })
+      setRenderMs(performance.now() - t0)
+      setHist(r.histogram(8))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [ready, adj, before, showMask])
+
+  const change = useCallback(
+    (label: string, patch: Partial<Adjustments>) => {
+      if (!asset) return
+      update(asset.id, (a) => pushHistory(a, label, applyPartial(a.adjustments, patch)))
+    },
+    [asset, update],
+  )
+
+  const setArr = (key: 'hslHue' | 'hslSat' | 'hslLum', i: number, v: number) => {
+    if (!adj) return
+    const arr = [...adj[key]]
+    arr[i] = v
+    change(`HSL ${HSL_BANDS[i]}`, { [key]: arr })
+  }
+
+  const syncTargets = [...selection].filter((id) => id !== asset?.id)
+  const syncToSelection = () => {
+    if (!asset || !syncTargets.length) return
+    const patch = pickGroups(asset.adjustments, syncGroups)
+    updateMany(syncTargets, (a) => pushHistory(a, 'Sincronizado', applyPartial(a.adjustments, patch)))
+    notify(`Ajustes sincronizados em ${syncTargets.length} fotos.`)
+  }
+
+  const savePreset = () => {
+    if (!asset) return
+    const name = window.prompt('Nome do preset:', `Preset ${presets.length + 1}`)
+    if (!name) return
+    setPresets([...presets, { id: crypto.randomUUID(), name, adjustments: pickGroups(asset.adjustments, syncGroups) }])
+    notify(`Preset "${name}" salvo.`)
+  }
+
+  const saveVersion = () => {
+    if (!asset) return
+    const name = window.prompt('Nome da versão:', `Versão ${asset.versions.length + 1}`)
+    if (!name) return
+    update(asset.id, (a) => ({ ...a, versions: [...a.versions, { id: crypto.randomUUID(), name, adjustments: a.adjustments, createdAt: Date.now() }] }))
+  }
+
+  const step = (d: number) => {
+    const i = strip.findIndex((a) => a.id === asset?.id)
+    const next = strip[Math.max(0, Math.min(strip.length - 1, i + d))]
+    if (next) {
+      setActiveId(next.id)
+      setSelection(new Set([next.id]))
+    }
+  }
+
+  // Atalhos do editor.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (!asset || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      const k = e.key.toLowerCase()
+      const mod = e.ctrlKey || e.metaKey
+      if (mod && k === 'z' && !e.shiftKey) update(asset.id, undo)
+      else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) update(asset.id, redo)
+      else if (mod && e.shiftKey && k === 'c') {
+        setClipboard(pickGroups(asset.adjustments, syncGroups))
+        notify('Ajustes copiados.')
+      } else if (mod && e.shiftKey && k === 'v' && clipboard) change('Ajustes colados', clipboard)
+      else if (!mod && k === 'y') setBefore(true)
+      else if (!mod && k === 'arrowright') step(1)
+      else if (!mod && k === 'arrowleft') step(-1)
+      else if (!mod && k === 'm') setShowMask((v) => !v)
+      else return
+      e.preventDefault()
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'y') setBefore(false)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  })
+
+  const clickStrip = (a: AssetMeta, e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      const next = new Set(selection)
+      if (asset) next.add(asset.id)
+      if (next.has(a.id) && a.id !== asset?.id) next.delete(a.id)
+      else next.add(a.id)
+      setSelection(next)
+    } else {
+      setActiveId(a.id)
+      setSelection(new Set([a.id]))
+    }
+  }
+
+  if (!asset || !adj)
+    return (
+      <div className="glass empty">
+        <h2>Nenhuma foto para editar</h2>
+        <button className="btn primary" onClick={() => api.go('importar')}>
+          Importar fotos
+        </button>
+      </div>
+    )
+
+  const simple = mode === 'simples'
+  const tech = mode === 'tecnico'
+  const fmtEv = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`
+
+  return (
+    <div className="workspace">
+      <aside className="glass panel side" aria-label="Histórico, versões e presets">
+        <h3>Histórico</h3>
+        <div className="row">
+          <button className="btn small" disabled={!canUndo(asset)} onClick={() => update(asset.id, undo)} title="Ctrl+Z">
+            Desfazer
+          </button>
+          <button className="btn small" disabled={!canRedo(asset)} onClick={() => update(asset.id, redo)} title="Ctrl+Shift+Z">
+            Refazer
+          </button>
+        </div>
+        <div className="list" style={{ maxHeight: 260, overflowY: 'auto' }}>
+          {asset.history
+            .map((h, i) => ({ h, i }))
+            .reverse()
+            .map(({ h, i }) => (
+              <button key={i} className={i === asset.historyIndex ? 'current' : i > asset.historyIndex ? 'future' : ''} onClick={() => update(asset.id, (a) => jumpHistory(a, i))}>
+                <span>{h.label}</span>
+                <span className="quiet">{new Date(h.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+              </button>
+            ))}
+        </div>
+        <button className="btn small" onClick={() => change('Redefinir tudo', defaultAdjustments())}>
+          Redefinir ajustes
+        </button>
+        <div className="divider" />
+        <h3>Versões</h3>
+        <div className="list">
+          {asset.versions.map((v) => (
+            <button key={v.id} onClick={() => change(`Versão: ${v.name}`, v.adjustments)}>
+              <span>{v.name}</span>
+              <span className="quiet">{new Date(v.createdAt).toLocaleDateString('pt-BR')}</span>
+            </button>
+          ))}
+          {!asset.versions.length && <span className="quiet">Nenhuma versão salva.</span>}
+        </div>
+        <button className="btn small" onClick={saveVersion}>
+          Salvar versão
+        </button>
+        <div className="divider" />
+        <h3>Presets</h3>
+        <div className="list">
+          {presets.map((p) => (
+            <div key={p.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+              <button style={{ flex: 1 }} onClick={() => change(`Preset: ${p.name}`, p.adjustments)}>
+                {p.name}
+              </button>
+              <button className="btn small" aria-label={`Excluir preset ${p.name}`} onClick={() => setPresets(presets.filter((x) => x.id !== p.id))}>
+                ✕
+              </button>
+            </div>
+          ))}
+          {!presets.length && <span className="quiet">Nenhum preset ainda.</span>}
+        </div>
+        <button className="btn small" onClick={savePreset}>
+          Salvar ajustes como preset
+        </button>
+      </aside>
+
+      <main className="main">
+        <div className={`stage ${showMask ? '' : ''}`}>
+          <canvas ref={canvasRef} aria-label={`Prévia de ${asset.name}`} style={{ opacity: ready ? 1 : 0.3 }} />
+          {error && (
+            <div className="glass float" style={{ top: 12, left: 12, color: 'var(--warn)' }}>
+              {error}
+            </div>
+          )}
+          <div className="glass float" style={{ top: 12, left: 12, display: error ? 'none' : undefined }}>
+            {before ? 'Antes' : 'Depois'} · {asset.name}
+          </div>
+          {tech && renderMs !== undefined && (
+            <div className="glass float quiet" style={{ top: 12, right: 12 }}>
+              prévia em {renderMs.toFixed(1)} ms
+            </div>
+          )}
+          <div className="glass float row" style={{ bottom: 12, left: '50%', transform: 'translateX(-50%)', padding: 6, flexWrap: 'nowrap' }}>
+            <button className="btn small" aria-pressed={before} onMouseDown={() => setBefore(true)} onMouseUp={() => setBefore(false)} onMouseLeave={() => setBefore(false)} title="Segure Y">
+              Segure: antes
+            </button>
+            <button className="btn small" aria-pressed={showMask} onClick={() => setShowMask((v) => !v)} title="M">
+              {showMask ? 'Ocultar máscara de pele' : 'Ver máscara de pele'}
+            </button>
+            <button className="btn small" onClick={() => step(-1)} aria-label="Foto anterior">
+              ←
+            </button>
+            <button className="btn small" onClick={() => step(1)} aria-label="Próxima foto">
+              →
+            </button>
+          </div>
+        </div>
+        <div className="glass row" style={{ padding: '0 8px', flexWrap: 'nowrap' }}>
+          <label className="row quiet" style={{ whiteSpace: 'nowrap', padding: '0 4px' }}>
+            <input type="checkbox" checked={onlyPicks} onChange={(e) => setOnlyPicks(e.target.checked)} /> Só escolhidas
+          </label>
+          <div className="strip" aria-label="Tira do ensaio (Ctrl+clique para selecionar várias)">
+            {strip.map((a) => (
+              <StripItem key={a.id} asset={a} active={a.id === asset.id} selected={selection.has(a.id)} onClick={(e) => clickStrip(a, e)} />
+            ))}
+          </div>
+        </div>
+      </main>
+
+      <aside className="glass panel side-r" aria-label="Ajustes">
+        {!simple && <Histogram data={hist} />}
+
+        <details className="section" open>
+          <summary>
+            <h2>Luz e cor</h2>
+          </summary>
+          <Slider label="Temperatura" value={adj.temperature} min={-100} max={100} onChange={(v) => change('Temperatura', { temperature: v })} />
+          <Slider label="Matiz (tint)" value={adj.tint} min={-100} max={100} onChange={(v) => change('Matiz', { tint: v })} />
+          <Slider label="Exposição" value={adj.exposure} min={-4} max={4} step={0.05} format={fmtEv} onChange={(v) => change('Exposição', { exposure: v })} />
+          <Slider label="Contraste" value={adj.contrast} min={-100} max={100} onChange={(v) => change('Contraste', { contrast: v })} />
+          <Slider label="Altas luzes" value={adj.highlights} min={-100} max={100} onChange={(v) => change('Altas luzes', { highlights: v })} />
+          <Slider label="Sombras" value={adj.shadows} min={-100} max={100} onChange={(v) => change('Sombras', { shadows: v })} />
+          {!simple && <Slider label="Brancos" value={adj.whites} min={-100} max={100} onChange={(v) => change('Brancos', { whites: v })} />}
+          {!simple && <Slider label="Pretos" value={adj.blacks} min={-100} max={100} onChange={(v) => change('Pretos', { blacks: v })} />}
+          <Slider label="Vibração" value={adj.vibrance} min={-100} max={100} onChange={(v) => change('Vibração', { vibrance: v })} />
+          <Slider label="Saturação" value={adj.saturation} min={-100} max={100} onChange={(v) => change('Saturação', { saturation: v })} />
+        </details>
+
+        <div className="divider" />
+        <details className="section" open>
+          <summary>
+            <h2>Retrato</h2>
+          </summary>
+          <Slider label="Suavizar pele" value={adj.skinSmooth} min={0} max={100} onChange={(v) => change('Suavizar pele', { skinSmooth: v })} />
+          <div className="quiet">
+            Atua só na região de pele detectada e preserva parte da textura. Use "Ver máscara" para conferir. O retoque por IA (olheiras, imperfeições, olhos) chega numa próxima etapa.
+          </div>
+          <Slider label="Nitidez" value={adj.sharpen} min={0} max={100} onChange={(v) => change('Nitidez', { sharpen: v })} />
+        </details>
+
+        {!simple && (
+          <>
+            <div className="divider" />
+            <details className="section">
+              <summary>
+                <h2>HSL por cor</h2>
+              </summary>
+              <div className="seg" role="tablist">
+                {(
+                  [
+                    ['hslHue', 'Matiz'],
+                    ['hslSat', 'Saturação'],
+                    ['hslLum', 'Luminância'],
+                  ] as const
+                ).map(([k, l]) => (
+                  <button key={k} role="tab" aria-selected={hslTab === k} aria-pressed={hslTab === k} onClick={() => setHslTab(k)}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {HSL_BANDS.map((band, i) => (
+                <Slider key={band} label={band} value={adj[hslTab][i]} min={-100} max={100} onChange={(v) => setArr(hslTab, i, v)} />
+              ))}
+            </details>
+            <div className="divider" />
+            <details className="section">
+              <summary>
+                <h2>Separação de tons</h2>
+              </summary>
+              <Slider label="Sombras: matiz" value={adj.splitShadowHue} min={0} max={360} defaultValue={220} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das sombras', { splitShadowHue: v })} />
+              <Slider label="Sombras: intensidade" value={adj.splitShadowSat} min={0} max={100} onChange={(v) => change('Separação: sombras', { splitShadowSat: v })} />
+              <Slider label="Altas luzes: matiz" value={adj.splitHighlightHue} min={0} max={360} defaultValue={40} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das luzes', { splitHighlightHue: v })} />
+              <Slider label="Altas luzes: intensidade" value={adj.splitHighlightSat} min={0} max={100} onChange={(v) => change('Separação: luzes', { splitHighlightSat: v })} />
+              <Slider label="Equilíbrio" value={adj.splitBalance} min={-100} max={100} onChange={(v) => change('Separação: equilíbrio', { splitBalance: v })} />
+            </details>
+            <div className="divider" />
+            <details className="section">
+              <summary>
+                <h2>Efeitos</h2>
+              </summary>
+              <Slider label="Vinheta" value={adj.vignette} min={-100} max={100} onChange={(v) => change('Vinheta', { vignette: v })} />
+            </details>
+          </>
+        )}
+
+        <div className="divider" />
+        <h3>Copiar e sincronizar</h3>
+        <div className="row" style={{ gap: 6 }}>
+          {(Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).map((g) => (
+            <button key={g} className="chip" aria-pressed={syncGroups.includes(g)} onClick={() => setSyncGroups((s) => (s.includes(g) ? s.filter((x) => x !== g) : [...s, g]))}>
+              {GROUP_LABELS[g]}
+            </button>
+          ))}
+        </div>
+        <div className="row">
+          <button className="btn small" onClick={() => { setClipboard(pickGroups(adj, syncGroups)); notify('Ajustes copiados.') }} title="Ctrl+Shift+C">
+            Copiar
+          </button>
+          <button className="btn small" disabled={!clipboard} onClick={() => clipboard && change('Ajustes colados', clipboard)} title="Ctrl+Shift+V">
+            Colar
+          </button>
+          <button className="btn small primary" disabled={!syncTargets.length} onClick={syncToSelection}>
+            Sincronizar ({syncTargets.length})
+          </button>
+        </div>
+        <div className="quiet">Para sincronizar, selecione outras fotos na tira com Ctrl+clique.</div>
+      </aside>
+    </div>
+  )
+}

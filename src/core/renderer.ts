@@ -1,0 +1,294 @@
+import { hueToRgb } from './adjustments'
+import type { Adjustments } from './types'
+
+const VERT = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`
+
+// Pipeline: retoque de pele e nitidez (sRGB) → linear → balanço de branco → exposição
+// → tom (gama 2.2) → saturação/vibração → HSL por faixa → separação de tons → vinheta.
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_img;
+uniform vec2 u_texel;
+uniform float u_exposure, u_contrast, u_highlights, u_shadows, u_whites, u_blacks;
+uniform float u_temp, u_tint, u_vibrance, u_saturation, u_sharpen, u_skin, u_vignette;
+uniform float u_hslHue[8];
+uniform float u_hslSat[8];
+uniform float u_hslLum[8];
+uniform vec3 u_splitShadow, u_splitHigh;
+uniform float u_splitShadowAmt, u_splitHighAmt, u_splitBalance;
+uniform int u_showMask;
+uniform float u_scale; // tamanho relativo a uma prévia de 2048 px, para o retoque parecer igual em qualquer resolução
+
+vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+float skinMask(vec3 s) {
+  float y = 0.299 * s.r + 0.587 * s.g + 0.114 * s.b;
+  float cb = 128.0 - 37.797 * s.r - 74.203 * s.g + 112.0 * s.b;
+  float cr = 128.0 + 112.0 * s.r - 93.786 * s.g - 18.214 * s.b;
+  float m = smoothstep(77.0, 85.0, cb) * (1.0 - smoothstep(127.0, 135.0, cb))
+          * smoothstep(133.0, 141.0, cr) * (1.0 - smoothstep(173.0, 181.0, cr));
+  return m * smoothstep(0.12, 0.25, y);
+}
+
+vec3 rgb2hsl(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b));
+  float mn = min(c.r, min(c.g, c.b));
+  float l = (mx + mn) * 0.5;
+  float d = mx - mn;
+  if (d < 1e-5) return vec3(0.0, 0.0, l);
+  float s = l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn);
+  float h;
+  if (mx == c.r) h = (c.g - c.b) / d + (c.g < c.b ? 6.0 : 0.0);
+  else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+  else h = (c.r - c.g) / d + 4.0;
+  return vec3(h / 6.0, s, l);
+}
+float hue2rgb(float p, float q, float t) {
+  t = fract(t);
+  if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+  if (t < 0.5) return q;
+  if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+  return p;
+}
+vec3 hsl2rgb(vec3 h) {
+  if (h.y < 1e-5) return vec3(h.z);
+  float q = h.z < 0.5 ? h.z * (1.0 + h.y) : h.z + h.y - h.z * h.y;
+  float p = 2.0 * h.z - q;
+  return vec3(hue2rgb(p, q, h.x + 1.0 / 3.0), hue2rgb(p, q, h.x), hue2rgb(p, q, h.x - 1.0 / 3.0));
+}
+
+const float CENTERS[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 275.0, 315.0);
+
+void main() {
+  vec3 src = texture(u_img, v_uv).rgb;
+  vec3 s = src;
+  float mask = skinMask(src);
+
+  // Suavização de pele: filtro bilateral só na região de pele.
+  if (u_skin > 0.0 && mask > 0.01) {
+    vec3 acc = vec3(0.0);
+    float wsum = 0.0;
+    float radius = (1.0 + 2.5 * u_skin) * u_scale;
+    for (int y = -4; y <= 4; y++) {
+      for (int x = -4; x <= 4; x++) {
+        vec2 off = vec2(float(x), float(y)) * u_texel * radius;
+        vec3 c = texture(u_img, v_uv + off).rgb;
+        float dc = distance(c, src);
+        float w = exp(-dc * dc / 0.012) * exp(-float(x * x + y * y) / 18.0);
+        acc += c * w;
+        wsum += w;
+      }
+    }
+    vec3 smooth_ = acc / wsum;
+    // Mantém parte da textura fina para não parecer plástico.
+    vec3 detail = src - smooth_;
+    s = mix(src, smooth_ + detail * 0.25, mask * u_skin);
+  }
+
+  // Nitidez (máscara de nitidez com 4 vizinhos), menos intensa na pele.
+  if (u_sharpen > 0.0) {
+    vec3 n = texture(u_img, v_uv + vec2(u_texel.x, 0.0)).rgb + texture(u_img, v_uv - vec2(u_texel.x, 0.0)).rgb
+           + texture(u_img, v_uv + vec2(0.0, u_texel.y)).rgb + texture(u_img, v_uv - vec2(0.0, u_texel.y)).rgb;
+    s += (src - n * 0.25) * u_sharpen * 1.6 * (1.0 - 0.6 * mask * step(0.01, u_skin));
+  }
+
+  vec3 lin = toLin(clamp(s, 0.0, 1.0));
+  lin *= vec3(1.0 + u_temp * 0.25, 1.0 - u_tint * 0.2, 1.0 - u_temp * 0.25);
+  lin *= exp2(u_exposure);
+
+  vec3 p = pow(max(lin, 0.0), vec3(1.0 / 2.2));
+  float L = luma(p);
+  float nL = L;
+  nL += u_shadows * 0.28 * (1.0 - smoothstep(0.0, 0.55, L)) * smoothstep(0.0, 0.08, L + 0.02);
+  nL += u_highlights * 0.28 * smoothstep(0.45, 1.0, L);
+  nL += u_whites * 0.18 * smoothstep(0.7, 1.0, L);
+  nL += u_blacks * 0.18 * (1.0 - smoothstep(0.0, 0.3, L));
+  float c = u_contrast;
+  float sc = nL + c * 0.6 * (smoothstep(0.0, 1.0, nL) - nL) * 2.0;
+  nL = mix(nL, sc, step(0.0, c));
+  nL = mix(nL, 0.5 + (nL - 0.5) * (1.0 + c * 0.6), 1.0 - step(0.0, c));
+  p *= max(nL, 0.0) / max(L, 1e-4);
+
+  vec3 hsl = rgb2hsl(clamp(p, 0.0, 1.0));
+  float overflow = max(0.0, max(p.r, max(p.g, p.b)) - 1.0);
+  hsl.y *= 1.0 + u_saturation;
+  hsl.y *= 1.0 + u_vibrance * (1.0 - hsl.y) * (1.0 - 0.5 * mask);
+  float hueDeg = hsl.x * 360.0;
+  float dh = 0.0, ds = 0.0, dl = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float d = abs(hueDeg - CENTERS[i]);
+    d = min(d, 360.0 - d);
+    float w = 1.0 - smoothstep(0.0, 40.0, d);
+    dh += w * u_hslHue[i];
+    ds += w * u_hslSat[i];
+    dl += w * u_hslLum[i];
+  }
+  hsl.x = fract(hsl.x + dh * 30.0 / 360.0);
+  hsl.y = clamp(hsl.y * (1.0 + ds), 0.0, 1.0);
+  hsl.z = clamp(hsl.z + dl * 0.25 * hsl.y, 0.0, 1.0);
+  p = hsl2rgb(hsl) + overflow;
+
+  float L2 = luma(p);
+  float pivot = 0.5 + u_splitBalance * 0.3;
+  float wS = 1.0 - smoothstep(0.0, pivot, L2);
+  float wH = smoothstep(pivot, 1.0, L2);
+  p += (u_splitShadow - 0.5) * u_splitShadowAmt * 0.35 * wS;
+  p += (u_splitHigh - 0.5) * u_splitHighAmt * 0.35 * wH;
+
+  vec2 dv = v_uv - 0.5;
+  float dist = length(dv * vec2(1.0, 1.0)) * 1.4142;
+  p *= 1.0 + u_vignette * 0.7 * smoothstep(0.35, 1.05, dist);
+
+  if (u_showMask == 1) p = mix(p, vec3(1.0, 0.25, 0.35), mask * 0.6);
+  o = vec4(clamp(p, 0.0, 1.0), 1.0);
+}`
+
+export interface RenderOptions {
+  showMask?: boolean
+}
+
+export class Renderer {
+  readonly canvas: HTMLCanvasElement | OffscreenCanvas
+  private gl: WebGL2RenderingContext
+  private program: WebGLProgram
+  private texture: WebGLTexture | null = null
+  private uniforms = new Map<string, WebGLUniformLocation | null>()
+  width = 0
+  height = 0
+
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
+    this.canvas = canvas
+    const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false }) as WebGL2RenderingContext | null
+    if (!gl) throw new Error('WebGL2 não está disponível neste navegador.')
+    this.gl = gl
+    this.program = this.link(VERT, FRAG)
+    const buf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+    const loc = gl.getAttribLocation(this.program, 'a_pos')
+    gl.enableVertexAttribArray(loc)
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+  }
+
+  private link(vs: string, fs: string): WebGLProgram {
+    const gl = this.gl
+    const compile = (type: number, src: string) => {
+      const sh = gl.createShader(type)!
+      gl.shaderSource(sh, src)
+      gl.compileShader(sh)
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) ?? 'shader')
+      return sh
+    }
+    const p = gl.createProgram()!
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs))
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs))
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program')
+    return p
+  }
+
+  private u(name: string) {
+    if (!this.uniforms.has(name)) this.uniforms.set(name, this.gl.getUniformLocation(this.program, name))
+    return this.uniforms.get(name) ?? null
+  }
+
+  /** Carrega a imagem de origem; `maxSize` limita a textura (prévia) para manter a resposta rápida. */
+  setImage(source: ImageBitmap | HTMLCanvasElement | OffscreenCanvas, maxSize = Infinity) {
+    const gl = this.gl
+    const limit = Math.min(maxSize, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number)
+    const scale = Math.min(1, limit / Math.max(source.width, source.height))
+    const w = Math.round(source.width * scale)
+    const h = Math.round(source.height * scale)
+    let upload: TexImageSource = source as TexImageSource
+    if (scale < 1) {
+      const c = new OffscreenCanvas(w, h)
+      const ctx = c.getContext('2d')!
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(source as CanvasImageSource, 0, 0, w, h)
+      upload = c as unknown as TexImageSource
+    }
+    if (this.texture) gl.deleteTexture(this.texture)
+    this.texture = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.texture)
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, upload)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    this.width = w
+    this.height = h
+    this.canvas.width = w
+    this.canvas.height = h
+  }
+
+  render(a: Adjustments, opts: RenderOptions = {}) {
+    const gl = this.gl
+    if (!this.texture) return
+    gl.viewport(0, 0, this.width, this.height)
+    gl.useProgram(this.program)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.texture)
+    gl.uniform1i(this.u('u_img'), 0)
+    gl.uniform2f(this.u('u_texel'), 1 / this.width, 1 / this.height)
+    const f = (n: string, v: number) => gl.uniform1f(this.u(n), v)
+    f('u_exposure', a.exposure)
+    f('u_contrast', a.contrast / 100)
+    f('u_highlights', a.highlights / 100)
+    f('u_shadows', a.shadows / 100)
+    f('u_whites', a.whites / 100)
+    f('u_blacks', a.blacks / 100)
+    f('u_temp', a.temperature / 100)
+    f('u_tint', a.tint / 100)
+    f('u_vibrance', a.vibrance / 100)
+    f('u_saturation', a.saturation / 100)
+    f('u_sharpen', a.sharpen / 100)
+    f('u_skin', a.skinSmooth / 100)
+    f('u_vignette', a.vignette / 100)
+    gl.uniform1fv(this.u('u_hslHue'), a.hslHue.map((v) => v / 100))
+    gl.uniform1fv(this.u('u_hslSat'), a.hslSat.map((v) => v / 100))
+    gl.uniform1fv(this.u('u_hslLum'), a.hslLum.map((v) => v / 100))
+    gl.uniform3fv(this.u('u_splitShadow'), hueToRgb(a.splitShadowHue))
+    gl.uniform3fv(this.u('u_splitHigh'), hueToRgb(a.splitHighlightHue))
+    f('u_splitShadowAmt', a.splitShadowSat / 100)
+    f('u_splitHighAmt', a.splitHighlightSat / 100)
+    f('u_splitBalance', a.splitBalance / 100)
+    gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : 0)
+    f('u_scale', Math.max(0.5, Math.max(this.width, this.height) / 2048))
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  /** Histograma RGB + luminância (256 posições) da última renderização, por amostragem. */
+  histogram(step = 4) {
+    const gl = this.gl
+    const px = new Uint8Array(this.width * this.height * 4)
+    gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const r = new Uint32Array(256)
+    const g = new Uint32Array(256)
+    const b = new Uint32Array(256)
+    const l = new Uint32Array(256)
+    for (let i = 0; i < px.length; i += 4 * step) {
+      r[px[i]]++
+      g[px[i + 1]]++
+      b[px[i + 2]]++
+      l[Math.round(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2])]++
+    }
+    return { r, g, b, l }
+  }
+
+  dispose() {
+    const gl = this.gl
+    if (this.texture) gl.deleteTexture(this.texture)
+    gl.deleteProgram(this.program)
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+}
