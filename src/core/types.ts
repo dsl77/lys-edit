@@ -83,6 +83,8 @@ export interface AssetMeta {
   capturedAt: number
   importedAt: number
   sha256: string
+  /** Desktop: caminho do original na pasta do usuário (o catálogo não guarda cópia). */
+  path?: string
   /** Presente quando o original é um arquivo RAW (revelado pelo núcleo Rust). */
   raw?: CameraInfo
   rating: number // 0..5

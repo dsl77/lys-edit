@@ -1,7 +1,124 @@
 //! App desktop do LYS EDIT: a mesma interface do navegador, com o núcleo Rust rodando nativo
 //! (mais rápido que o WebAssembly e sem limite de memória do navegador).
 
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request, Response};
+
+/// Formatos que o catálogo aceita ao varrer pastas (RAW e imagens comuns).
+const EXTENSIONS: &[&str] = &[
+  "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "raf", "dng", "orf", "rw2", "pef", "iiq", "3fr", "fff", "erf", "kdc", "mef",
+  "mos", "mrw", "nksc", "raw", "rwl", "srw", "x3f", "jpg", "jpeg", "png", "webp", "avif", "gif", "bmp",
+];
+
+fn accepted(p: &Path) -> bool {
+  p.extension().and_then(|e| e.to_str()).map(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false)
+}
+
+#[derive(Serialize)]
+struct FileEntry {
+  path: String,
+  name: String,
+  size: u64,
+  modified: u64,
+}
+
+fn entry(p: &Path) -> Option<FileEntry> {
+  let meta = std::fs::metadata(p).ok()?;
+  let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+  Some(FileEntry { path: p.to_string_lossy().into_owned(), name: p.file_name()?.to_string_lossy().into_owned(), size: meta.len(), modified })
+}
+
+fn walk(dir: &Path, out: &mut Vec<FileEntry>, depth: usize) {
+  if depth > 16 {
+    return;
+  }
+  let Ok(rd) = std::fs::read_dir(dir) else { return };
+  let mut items: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+  items.sort();
+  for p in items {
+    // Ignora pastas e arquivos ocultos (.DS_Store, .thumbnails, etc.).
+    if p.file_name().and_then(|n| n.to_str()).map(|n| n.starts_with('.')).unwrap_or(true) {
+      continue;
+    }
+    if p.is_dir() {
+      walk(&p, out, depth + 1);
+    } else if accepted(&p) {
+      out.extend(entry(&p));
+    }
+  }
+}
+
+/// Expande arquivos e pastas (com subpastas) na lista de fotos aceitas, sem ler o conteúdo.
+#[tauri::command]
+async fn scan_paths(paths: Vec<String>) -> Vec<FileEntry> {
+  let mut out = Vec::new();
+  for p in paths {
+    let p = PathBuf::from(p);
+    if p.is_dir() {
+      walk(&p, &mut out, 0);
+    } else if accepted(&p) {
+      out.extend(entry(&p));
+    }
+  }
+  out
+}
+
+/// Lê uma foto do disco. Só aceita formatos de imagem: o catálogo nunca lê outros arquivos.
+#[tauri::command]
+async fn read_photo(path: String) -> Result<Response, String> {
+  let p = PathBuf::from(&path);
+  if !accepted(&p) {
+    return Err("formato não aceito".into());
+  }
+  std::fs::read(&p).map(Response::new).map_err(|e| format!("não foi possível ler {path}: {e}"))
+}
+
+/// Quais caminhos ainda existem (fotos movidas, HD externo desconectado...).
+#[tauri::command]
+async fn paths_exist(paths: Vec<String>) -> Vec<bool> {
+  paths.iter().map(|p| Path::new(p).is_file()).collect()
+}
+
+/// Grava um arquivo exportado numa pasta escolhida pelo usuário, sem sobrescrever originais.
+#[tauri::command]
+async fn write_export(req: Request<'_>) -> Result<String, String> {
+  let dir = req.headers().get("x-dir").and_then(|v| v.to_str().ok()).map(percent_decode).ok_or("pasta não informada")?;
+  let name = req.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).ok_or("nome não informado")?;
+  let name = Path::new(&name).file_name().ok_or("nome inválido")?.to_owned();
+  let mut target = PathBuf::from(dir).join(&name);
+  // Nunca sobrescreve: acrescenta -2, -3... se já existir.
+  let stem = target.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+  let ext = target.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+  let mut n = 2;
+  while target.exists() {
+    target.set_file_name(format!("{stem}-{n}.{ext}"));
+    n += 1;
+  }
+  std::fs::write(&target, body(&req)?).map_err(|e| e.to_string())?;
+  Ok(target.to_string_lossy().into_owned())
+}
+
+/// Cabeçalhos HTTP só levam ASCII: nomes com acento chegam codificados (encodeURIComponent).
+fn percent_decode(s: &str) -> String {
+  let b = s.as_bytes();
+  let mut out = Vec::with_capacity(b.len());
+  let mut i = 0;
+  while i < b.len() {
+    if b[i] == b'%' && i + 2 < b.len() {
+      if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+        out.push(v);
+        i += 3;
+        continue;
+      }
+    }
+    out.push(b[i]);
+    i += 1;
+  }
+  String::from_utf8_lossy(&out).into_owned()
+}
 
 fn body<'a>(req: &'a Request<'_>) -> Result<&'a [u8], String> {
   match req.body() {
@@ -41,7 +158,36 @@ async fn raw_develop(req: Request<'_>) -> Result<Response, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
-    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop])
+    .plugin(tauri_plugin_dialog::init())
+    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, scan_paths, read_photo, paths_exist, write_export])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn decodifica_nomes_com_acento() {
+    assert_eq!(percent_decode("Ensaio%20S%C3%A3o%20Jo%C3%A3o.jpg"), "Ensaio São João.jpg");
+    assert_eq!(percent_decode("sem-codigo.jpg"), "sem-codigo.jpg");
+    assert_eq!(percent_decode("quebrado%2"), "quebrado%2");
+  }
+
+  #[test]
+  fn varre_pastas_so_com_fotos() {
+    let dir = std::env::temp_dir().join(format!("lys-scan-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::create_dir_all(dir.join(".oculta")).unwrap();
+    for f in ["a.JPG", "sub/b.cr2", "notas.txt", ".oculta/c.jpg"] {
+      std::fs::write(dir.join(f), b"x").unwrap();
+    }
+    let mut out = Vec::new();
+    walk(&dir, &mut out, 0);
+    let names: Vec<_> = out.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["a.JPG", "b.cr2"]);
+    assert!(!accepted(Path::new("/etc/passwd")));
+    std::fs::remove_dir_all(dir).unwrap();
+  }
 }

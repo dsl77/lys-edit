@@ -1,7 +1,7 @@
 import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal } from 'lucide-react'
 import { Logo } from './ui/Logo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { loadAssets, loadPresets, saveAssets, savePresets } from './core/catalog'
+import { findMissing, loadAssets, loadPresets, saveAssets, savePresets } from './core/catalog'
 import type { AssetMeta, Preset } from './core/types'
 import { BatchView } from './ui/BatchView'
 import { CullingView } from './ui/CullingView'
@@ -32,6 +32,8 @@ export interface CatalogApi {
   notify: (msg: string) => void
   mode: Mode
   go: (w: Workspace) => void
+  /** Desktop: fotos cujo arquivo não está mais na pasta. */
+  missing: Set<string>
 }
 
 export default function App() {
@@ -45,6 +47,7 @@ export default function App() {
   const [toast, setToast] = useState<string>()
   const [reduceTransparency, setReduceTransparency] = useState(() => localStorage.getItem('lys:reduzir') === '1')
   const toastTimer = useRef<number>(undefined)
+  const [missing, setMissing] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     Promise.all([loadAssets(), loadPresets()]).then(([a, p]) => {
@@ -55,6 +58,17 @@ export default function App() {
       setLoaded(true)
     })
   }, [])
+
+  // Desktop: confere se as fotos ainda estão nas pastas (ao abrir e a cada minuto).
+  const pathKey = assets.map((a) => a.path ?? '').join('|')
+  useEffect(() => {
+    if (!loaded) return
+    const check = () => findMissing(assets).then(setMissing).catch(() => {})
+    check()
+    const t = window.setInterval(check, 60000)
+    return () => window.clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, pathKey])
 
   // Grava o catálogo com atraso curto para não gravar a cada movimento de controle.
   useEffect(() => {
@@ -100,8 +114,9 @@ export default function App() {
       notify,
       mode,
       go: setWorkspace,
+      missing,
     }),
-    [assets, update, updateMany, activeId, selection, presets, setPresets, notify, mode],
+    [assets, update, updateMany, activeId, selection, presets, setPresets, notify, mode, missing],
   )
 
   const picked = assets.filter((a) => a.flag === 'pick').length

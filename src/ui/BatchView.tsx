@@ -5,6 +5,7 @@ import { applyPartial } from '../core/adjustments'
 import { canWriteToFolder, DEFAULT_EXPORT, ExportJob, folderSink, formatDuration, zipSink, type ExportSettings, type JobState } from '../core/exporter'
 import { pushHistory } from '../core/history'
 import { useThumb } from './useThumb'
+import { desktopFolderSink, isDesktop } from '../core/desktop'
 
 function MosaicItem({ id }: { id: string }) {
   const url = useThumb(id)
@@ -68,10 +69,11 @@ export function BatchView({ api }: { api: CatalogApi }) {
     if (!targets.length) return
     let sink
     try {
-      sink = toFolder ? await folderSink() : zipSink(`lys-edit-${new Date().toISOString().slice(0, 10)}`, download)
+      sink = toFolder ? (isDesktop() ? await desktopFolderSink() : await folderSink()) : zipSink(`lys-edit-${new Date().toISOString().slice(0, 10)}`, download)
     } catch {
       return // usuário cancelou a escolha da pasta
     }
+    if (!sink) return
     setDestination(sink.label)
     const j = new ExportJob()
     jobRef.current = j
@@ -191,12 +193,12 @@ export function BatchView({ api }: { api: CatalogApi }) {
           </div>
         ) : (
           <div className="row">
-            {canWriteToFolder() && (
+            {(canWriteToFolder() || isDesktop()) && (
               <button className="btn primary" disabled={!targets.length} onClick={() => start(true)}>
                 <FolderDown size={16} /> Exportar para uma pasta
               </button>
             )}
-            <button className={`btn ${canWriteToFolder() ? '' : 'primary'}`} disabled={!targets.length} onClick={() => start(false)}>
+            <button className={`btn ${(canWriteToFolder() || isDesktop()) ? '' : 'primary'}`} disabled={!targets.length} onClick={() => start(false)}>
               <FileArchive size={16} /> Exportar em ZIP
             </button>
             <span className="quiet">Lotes grandes em ZIP são divididos em partes de 100 fotos.</span>

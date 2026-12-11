@@ -1,6 +1,6 @@
 # LYS EDIT
 
-Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.3**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
+Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.4**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
 
 ## O que já funciona
 
@@ -11,6 +11,10 @@ Suíte profissional de seleção, edição e entrega de fotos. Esta é a **vers�
 | Editar | Renderização em GPU (WebGL2), não destrutiva; RAW revelado em ponto flutuante de 16 bits (half float); balanço de branco, exposição, contraste, altas luzes, sombras, brancos, pretos, vibração, saturação, nitidez, HSL de 8 faixas, separação de tons, vinheta; botão Automático (exposição pela pele do rosto, balanço de branco conservador, recuperação de luzes e sombras); retoque guiado pela IA de rostos: suavização de pele só no rosto e no corpo, preservando olhos, sobrancelhas e lábios, realce dos olhos e clareamento dos dentes (com visualização das máscaras); histograma RGB; histórico ilimitado com desfazer/refazer; versões nomeadas; presets; copiar/colar e sincronizar ajustes por grupo |
 | Lote | Aplicar preset a um conjunto; exportação em fila com pausa, cancelamento, tempo estimado, relatório de falhas; JPEG, PNG ou WebP; redimensionamento; nomes por modelo (`{nome}`, `{seq}`, `{data}`, `{estrelas}`); marca d'água; grava direto numa pasta (Chrome/Edge) ou em ZIPs de 100 fotos |
 | Interface | Escura, estilo glass, com fundo neutro 18% atrás da foto; modos Simples, Avançado e Técnico; opção "Reduzir transparência"; navegação completa por teclado |
+
+## Desktop: as fotos ficam nas suas pastas
+
+No app desktop, "Adicionar pastas" (ou arrastar pastas para a janela) não copia nada: o catálogo guarda o caminho, a miniatura e as edições. As subpastas entram juntas e arquivos ocultos são ignorados. Se uma foto for movida ou o HD for desconectado, ela aparece como "Arquivo fora do lugar". A exportação grava direto na pasta escolhida e nunca sobrescreve arquivos (cria nome-2, nome-3...).
 
 ## Como usar sem instalar nada
 
@@ -52,7 +56,7 @@ O núcleo (`src/core`) não depende de React, para poder ser trocado pelo núcle
 
 ## Próximas etapas
 
-1. Catálogo do desktop apontando para os arquivos no disco (sem copiar para o app), pastas observadas e backup duplo.
+1. Pastas observadas (importar sozinho o que chega no cartão), reconectar fotos movidas e backup duplo.
 2. Perfis de câmera e gerenciamento de cor completo (OpenColorIO), escopos.
 3. IA local, parte 2: retoque de pele em camadas (frequência separada), olheiras e imperfeições; recorte de fundo; reconhecimento de pessoas para separar fotos por convidado.
 4. Tethering Canon e Sony.

@@ -1,7 +1,8 @@
 import { Aperture, ArrowRight, FolderOpen, ImagePlus, Library, ShieldCheck, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
-import { clearCatalog, importFiles, SUPPORTED_TYPES, type ImportProgress } from '../core/catalog'
+import { clearCatalog, importFiles, SUPPORTED_TYPES, type ImportItem, type ImportProgress } from '../core/catalog'
+import { isDesktop, onDropPaths, pickFolders, pickPhotos, scanPaths } from '../core/desktop'
 import { RAW_EXTENSIONS } from '../core/raw'
 import { forgetThumbs } from './useThumb'
 
@@ -31,7 +32,8 @@ export function ImportView({ api }: { api: CatalogApi }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
 
-  const run = async (files: File[]) => {
+  const desktop = isDesktop()
+  const run = async (files: ImportItem[]) => {
     if (!files.length || busy) return
     setBusy(true)
     const before = api.assets.length
@@ -45,6 +47,28 @@ export function ImportView({ api }: { api: CatalogApi }) {
       setBusy(false)
     }
   }
+
+  // Desktop: caminhos (de diálogo ou arrastados) viram uma lista de fotos, sem copiar nada.
+  const runPaths = async (paths: string[]) => {
+    if (!paths.length) return
+    const entries = await scanPaths(paths)
+    if (!entries.length) return api.notify('Nenhuma foto encontrada nesses locais.')
+    await run(entries.map((entry) => ({ entry })))
+  }
+  const runPathsRef = useRef(runPaths)
+  useEffect(() => {
+    runPathsRef.current = runPaths
+  })
+  useEffect(() => {
+    if (!desktop) return
+    let off: (() => void) | undefined
+    let dead = false
+    onDropPaths((p) => runPathsRef.current(p), setOver).then((f) => (dead ? f() : (off = f)))
+    return () => {
+      dead = true
+      off?.()
+    }
+  }, [desktop])
 
   const clearAll = async () => {
     if (!api.assets.length) return
@@ -73,6 +97,7 @@ export function ImportView({ api }: { api: CatalogApi }) {
         onDrop={async (e) => {
           e.preventDefault()
           setOver(false)
+          if (desktop) return // no desktop o arrasto chega como caminhos (onDropPaths)
           await run(await collectFiles(e.dataTransfer.items))
         }}
       >
@@ -81,18 +106,34 @@ export function ImportView({ api }: { api: CatalogApi }) {
         </div>
         <h1>Traga as fotos do ensaio</h1>
         <p className="muted" style={{ maxWidth: 540, margin: 0, fontSize: 14, lineHeight: 1.55 }}>
-          Arraste arquivos ou pastas para cá. Cada arquivo é verificado ao ser gravado, duplicatas são ignoradas e a IA
-          analisa foco, exposição e rostos na hora.
+          {desktop
+            ? 'Arraste pastas ou fotos para cá. As fotos continuam nas suas pastas: o catálogo guarda só o endereço, a miniatura e as edições. Duplicatas são ignoradas e a IA analisa foco, exposição e rostos na hora.'
+            : 'Arraste arquivos ou pastas para cá. Cada arquivo é verificado ao ser gravado, duplicatas são ignoradas e a IA analisa foco, exposição e rostos na hora.'}
         </p>
         <div className="row" style={{ justifyContent: 'center' }}>
-          <button className="btn primary big" disabled={busy} onClick={() => fileInput.current?.click()}>
-            <ImagePlus size={18} />
-            Escolher fotos
-          </button>
-          <button className="btn big" disabled={busy} onClick={() => folderInput.current?.click()}>
-            <FolderOpen size={18} />
-            Escolher pasta
-          </button>
+          {desktop ? (
+            <>
+              <button className="btn primary big" disabled={busy} onClick={async () => runPaths(await pickFolders())}>
+                <FolderOpen size={18} />
+                Adicionar pastas
+              </button>
+              <button className="btn big" disabled={busy} onClick={async () => runPaths(await pickPhotos())}>
+                <ImagePlus size={18} />
+                Adicionar fotos
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn primary big" disabled={busy} onClick={() => fileInput.current?.click()}>
+                <ImagePlus size={18} />
+                Escolher fotos
+              </button>
+              <button className="btn big" disabled={busy} onClick={() => folderInput.current?.click()}>
+                <FolderOpen size={18} />
+                Escolher pasta
+              </button>
+            </>
+          )}
         </div>
         <div className="formats" aria-label="Formatos aceitos">
           {['Canon CR2/CR3', 'Nikon NEF', 'Sony ARW', 'Fujifilm RAF', 'Panasonic RW2', 'Olympus ORF', 'Pentax PEF', 'Leica', 'Hasselblad', 'Phase One', 'DNG', 'JPEG', 'PNG', 'WebP', 'AVIF'].map((f) => (

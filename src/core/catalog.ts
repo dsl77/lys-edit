@@ -1,6 +1,7 @@
 import { createStore, del, delMany, get, set, setMany } from 'idb-keyval'
 import { defaultAdjustments } from './adjustments'
 import { analyze, applyFaces, groupBursts } from './analysis'
+import { readPhoto, type FileEntry } from './desktop'
 import { detectFaces } from './faces'
 import { exifDate, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview } from './raw'
 import type { AssetMeta, CameraInfo, Preset } from './types'
@@ -18,13 +19,22 @@ const thumbKey = (id: string) => `miniatura:${id}`
 
 export const SUPPORTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/bmp']
 
+/** Fotos do desktop que ficam nas pastas do usuário: id → caminho no disco. */
+const linked = new Map<string, string>()
+const remember = (list: AssetMeta[]) => {
+  linked.clear()
+  for (const a of list) if (a.path) linked.set(a.id, a.path)
+}
+
 export async function loadAssets(): Promise<AssetMeta[]> {
   const list = (await get<AssetMeta[]>(KEY_ASSETS, store)) ?? []
+  remember(list)
   // migração suave: garante campos novos em catálogos antigos
   return list.map((a) => ({ ...a, adjustments: { ...defaultAdjustments(), ...a.adjustments } }))
 }
 
 export async function saveAssets(assets: AssetMeta[]) {
+  remember(assets)
   await set(KEY_ASSETS, assets, store)
 }
 
@@ -36,7 +46,12 @@ export async function savePresets(presets: Preset[]) {
   await set(KEY_PRESETS, presets, store)
 }
 
-export const getOriginal = (id: string) => get<Blob>(blobKey(id), store)
+/** Original da foto: lido da pasta do usuário (desktop) ou da cópia guardada no catálogo (navegador). */
+export async function getOriginal(id: string): Promise<Blob | undefined> {
+  const path = linked.get(id)
+  if (path) return readPhoto(path)
+  return get<Blob>(blobKey(id), store)
+}
 export const getThumbnail = (id: string) => get<Blob>(thumbKey(id), store)
 
 export async function removeAssets(ids: string[]) {
@@ -80,18 +95,36 @@ export interface ImportProgress {
  * Importa arquivos: confere tipo, calcula SHA-256 (integridade e duplicatas),
  * gera miniatura, analisa nitidez e exposição e reagrupa rajadas.
  */
+/** Um arquivo escolhido no navegador (copiado para o catálogo) ou um caminho no disco (desktop, sem cópia). */
+export type ImportItem = File | { entry: FileEntry }
+
+const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif', bmp: 'image/bmp' }
+
 export async function importFiles(
-  files: File[],
+  items: ImportItem[],
   existing: AssetMeta[],
   onProgress: (p: ImportProgress) => void,
 ): Promise<AssetMeta[]> {
-  const progress: ImportProgress = { total: files.length, done: 0, skipped: [] }
+  const progress: ImportProgress = { total: items.length, done: 0, skipped: [] }
+  const knownPaths = new Set(existing.map((a) => a.path).filter(Boolean))
   const known = new Set(existing.map((a) => a.sha256))
   const added: AssetMeta[] = []
-  for (const file of files) {
-    progress.current = file.name
+  for (const item of items) {
+    const path = item instanceof File ? undefined : item.entry.path
+    const name = item instanceof File ? item.name : item.entry.name
+    progress.current = name
     onProgress({ ...progress })
     try {
+      if (path && knownPaths.has(path)) {
+        progress.skipped.push({ name, reason: 'já está no catálogo' })
+        continue
+      }
+      let file: File
+      if (item instanceof File) file = item
+      else {
+        const ext = name.split('.').pop()?.toLowerCase() ?? ''
+        file = new File([await readPhoto(item.entry.path)], name, { lastModified: item.entry.modified, type: MIME[ext] ?? '' })
+      }
       const isRaw = isRawName(file.name)
       if (!isRaw && !SUPPORTED_TYPES.includes(file.type)) {
         progress.skipped.push({ name: file.name, reason: 'formato não suportado' })
@@ -131,10 +164,15 @@ export async function importFiles(
       const faces = await detectFaces(bitmap)
       const analysis = applyFaces(analyze(sample.ctx.getImageData(0, 0, sample.w, sample.h)), faces)
       const id = newId()
-      // Verificação de integridade: relê o que foi gravado e compara o hash.
-      await setMany([[blobKey(id), file], [thumbKey(id), thumbBlob]], store)
-      const stored = await get<Blob>(blobKey(id), store)
-      if (!stored || (await sha256(stored)) !== hash) throw new Error('falha na verificação de integridade')
+      if (path) {
+        // Desktop: o original fica onde está; o catálogo guarda só o caminho e a miniatura.
+        await set(thumbKey(id), thumbBlob, store)
+      } else {
+        // Verificação de integridade: relê o que foi gravado e compara o hash.
+        await setMany([[blobKey(id), file], [thumbKey(id), thumbBlob]], store)
+        const stored = await get<Blob>(blobKey(id), store)
+        if (!stored || (await sha256(stored)) !== hash) throw new Error('falha na verificação de integridade')
+      }
       const adjustments = defaultAdjustments()
       added.push({
         id,
@@ -146,6 +184,7 @@ export async function importFiles(
         capturedAt,
         importedAt: Date.now(),
         sha256: hash,
+        path,
         raw,
         rating: 0,
         flag: 'none',
@@ -157,9 +196,13 @@ export async function importFiles(
         versions: [],
       })
       known.add(hash)
+      if (path) {
+        knownPaths.add(path)
+        linked.set(id, path)
+      }
       bitmap.close()
     } catch (err) {
-      progress.skipped.push({ name: file.name, reason: err instanceof Error ? err.message : 'erro ao ler' })
+      progress.skipped.push({ name, reason: err instanceof Error ? err.message : String(err || 'erro ao ler') })
     } finally {
       progress.done++
       onProgress({ ...progress })
@@ -210,4 +253,13 @@ export function regroup(assets: AssetMeta[]): AssetMeta[] {
   const groupOf = new Map<string, string>()
   for (const [gid, ids] of groups) for (const id of ids) groupOf.set(id, gid)
   return assets.map((a) => ({ ...a, groupId: groupOf.get(a.id), bestInGroup: best.has(a.id) }))
+}
+
+/** Desktop: ids das fotos cujo arquivo não está mais no lugar (movido, renomeado, HD desconectado). */
+export async function findMissing(assets: AssetMeta[]): Promise<Set<string>> {
+  const withPath = assets.filter((a) => a.path)
+  if (!withPath.length) return new Set()
+  const { pathsExist } = await import('./desktop')
+  const ok = await pathsExist(withPath.map((a) => a.path!))
+  return new Set(withPath.filter((_, i) => !ok[i]).map((a) => a.id))
 }

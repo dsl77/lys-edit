@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
+import { Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
@@ -21,7 +21,7 @@ const FILTERS: [Filter, string][] = [
 ]
 
 
-function Cell({ asset, active, selected, onClick, onOpen }: { asset: AssetMeta; active: boolean; selected: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void }) {
+function Cell({ asset, active, selected, missing, onClick, onOpen }: { asset: AssetMeta; active: boolean; selected: boolean; missing?: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void }) {
   const url = useThumb(asset.id)
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -39,6 +39,11 @@ function Cell({ asset, active, selected, onClick, onOpen }: { asset: AssetMeta; 
     >
       {url && <img src={url} alt="" loading="lazy" />}
       <div className="badges">
+        {missing && (
+          <span className="badge issue" title={asset.path}>
+            <Unlink size={11} /> Arquivo fora do lugar
+          </span>
+        )}
         {asset.bestInGroup && (
           <span className="badge best">
             <Crown size={11} /> Melhor do grupo
@@ -307,7 +312,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
         ) : (
           <div className="grid" style={{ ['--thumb' as string]: `${thumbSize}px` }} role="grid" aria-label="Fotos">
             {visible.map((a) => (
-              <Cell key={a.id} asset={a} active={a.id === active?.id} selected={selection.has(a.id)} onClick={(e) => clickCell(a, e)} onOpen={() => api.go('editar')} />
+              <Cell key={a.id} asset={a} active={a.id === active?.id} selected={selection.has(a.id)} missing={api.missing.has(a.id)} onClick={(e) => clickCell(a, e)} onOpen={() => api.go('editar')} />
             ))}
             {!visible.length && <div className="empty">Nenhuma foto neste filtro.</div>}
           </div>
@@ -322,6 +327,11 @@ export function CullingView({ api }: { api: CatalogApi }) {
               {active.width} × {active.height} · {new Date(active.capturedAt).toLocaleString('pt-BR')}
               {groupMates.length > 1 && ` · grupo de ${groupMates.length}`}
             </div>
+            {active.path && (
+              <div className="quiet" style={{ wordBreak: 'break-all' }} title="Local do original">
+                {active.path}
+              </div>
+            )}
             {active.raw && (
               <div className="muted">
                 {active.raw.make} {active.raw.model}
