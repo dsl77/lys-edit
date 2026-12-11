@@ -1,3 +1,4 @@
+import { Aperture, ArrowRight, FolderOpen, ImagePlus, Library, ShieldCheck, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { clearCatalog, importFiles, SUPPORTED_TYPES, type ImportProgress } from '../core/catalog'
@@ -75,22 +76,32 @@ export function ImportView({ api }: { api: CatalogApi }) {
           await run(await collectFiles(e.dataTransfer.items))
         }}
       >
-        <h1 style={{ fontSize: 24 }}>Traga as fotos do ensaio</h1>
-        <p className="muted" style={{ maxWidth: 520, margin: 0 }}>
-          Arraste arquivos ou pastas para cá. Cada arquivo é verificado por SHA-256 ao ser gravado no catálogo, duplicatas
-          são ignoradas e a análise de nitidez e exposição roda na hora, no seu computador. Nada é enviado para a internet.
+        <div className="hero-icon">
+          <Aperture size={44} strokeWidth={1.5} />
+        </div>
+        <h1>Traga as fotos do ensaio</h1>
+        <p className="muted" style={{ maxWidth: 540, margin: 0, fontSize: 14, lineHeight: 1.55 }}>
+          Arraste arquivos ou pastas para cá. Cada arquivo é verificado ao ser gravado, duplicatas são ignoradas e a IA
+          analisa foco, exposição e rostos na hora.
         </p>
         <div className="row" style={{ justifyContent: 'center' }}>
-          <button className="btn primary" disabled={busy} onClick={() => fileInput.current?.click()}>
+          <button className="btn primary big" disabled={busy} onClick={() => fileInput.current?.click()}>
+            <ImagePlus size={18} />
             Escolher fotos
           </button>
-          <button className="btn" disabled={busy} onClick={() => folderInput.current?.click()}>
+          <button className="btn big" disabled={busy} onClick={() => folderInput.current?.click()}>
+            <FolderOpen size={18} />
             Escolher pasta
           </button>
         </div>
-        <p className="quiet" style={{ margin: 0 }}>
-          RAW de Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Pentax, Leica, Hasselblad, Phase One e DNG; também JPEG, PNG, WebP e AVIF.
-        </p>
+        <div className="formats" aria-label="Formatos aceitos">
+          {['Canon CR2/CR3', 'Nikon NEF', 'Sony ARW', 'Fujifilm RAF', 'Panasonic RW2', 'Olympus ORF', 'Pentax PEF', 'Leica', 'Hasselblad', 'Phase One', 'DNG', 'JPEG', 'PNG', 'WebP', 'AVIF'].map((f) => (
+            <span key={f}>{f}</span>
+          ))}
+        </div>
+        <span className="privacy">
+          <ShieldCheck size={14} /> Tudo é processado no seu computador. Nada é enviado para a internet.
+        </span>
         <input
           ref={fileInput}
           type="file"
@@ -129,12 +140,15 @@ export function ImportView({ api }: { api: CatalogApi }) {
       </section>
 
       <aside className="glass panel side-r" aria-label="Resumo da importação">
-        <h2>Catálogo</h2>
-        <div className="muted">
-          {api.assets.length} fotos no catálogo deste navegador.
+        <h2>
+          <Library size={16} /> Catálogo
+        </h2>
+        <div className="catalog-count">
+          <b>{api.assets.length}</b>
+          <span className="muted">{api.assets.length === 1 ? 'foto no catálogo' : 'fotos no catálogo'}</span>
         </div>
-        <button className="btn" disabled={!api.assets.length} onClick={() => api.go('selecionar')}>
-          Ir para a seleção
+        <button className="btn primary" disabled={!api.assets.length} onClick={() => api.go('selecionar')}>
+          Ir para a seleção <ArrowRight size={16} />
         </button>
         {progress && progress.skipped.length > 0 && (
           <>
@@ -152,7 +166,7 @@ export function ImportView({ api }: { api: CatalogApi }) {
         )}
         <div className="spacer" />
         <button className="btn warn" disabled={!api.assets.length || busy} onClick={clearAll}>
-          Esvaziar catálogo
+          <Trash2 size={15} /> Esvaziar catálogo
         </button>
       </aside>
     </div>

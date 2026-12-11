@@ -1,3 +1,4 @@
+import { AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
@@ -19,7 +20,6 @@ const FILTERS: [Filter, string][] = [
   ['rejeitadas', 'Rejeitadas'],
 ]
 
-const stars = (n: number) => (n ? '★'.repeat(n) : '☆')
 
 function Cell({ asset, active, selected, onClick, onOpen }: { asset: AssetMeta; active: boolean; selected: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void }) {
   const url = useThumb(asset.id)
@@ -39,17 +39,33 @@ function Cell({ asset, active, selected, onClick, onOpen }: { asset: AssetMeta; 
     >
       {url && <img src={url} alt="" loading="lazy" />}
       <div className="badges">
-        {asset.bestInGroup && <span className="badge best">Melhor do grupo</span>}
+        {asset.bestInGroup && (
+          <span className="badge best">
+            <Crown size={11} /> Melhor do grupo
+          </span>
+        )}
         {a?.issues.map((i) => (
           <span key={i} className="badge issue">
-            {i}
+            {i === 'Olhos fechados' ? <EyeOff size={11} /> : <AlertTriangle size={11} />} {i}
           </span>
         ))}
       </div>
       <div className="meta">
-        <span>{stars(asset.rating)}</span>
-        <span className={asset.flag === 'pick' ? 'flag-pick' : asset.flag === 'reject' ? 'flag-reject' : 'quiet'}>
-          {asset.flag === 'pick' ? '● escolhida' : asset.flag === 'reject' ? '✕ rejeitada' : a ? `nota ${a.score}` : ''}
+        <span className={`stars ${asset.rating ? '' : 'none'}`}>{asset.rating ? '★'.repeat(asset.rating) : '★★★★★'}</span>
+        <span className={`flagdot ${asset.flag === 'pick' ? 'flag-pick' : asset.flag === 'reject' ? 'flag-reject' : 'quiet'}`}>
+          {asset.flag === 'pick' ? (
+            <>
+              <Check size={12} strokeWidth={3} /> escolhida
+            </>
+          ) : asset.flag === 'reject' ? (
+            <>
+              <X size={12} strokeWidth={3} /> rejeitada
+            </>
+          ) : a ? (
+            `nota ${a.score}`
+          ) : (
+            ''
+          )}
         </span>
       </div>
     </button>
@@ -110,9 +126,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
   const [undoFlags, setUndoFlags] = useState<Map<string, Flag>>()
   const sizes = useMemo(() => groupSizes(assets), [assets])
 
-  const visible = useMemo(() => {
-    const sorted = [...assets].sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name))
-    return sorted.filter((a) => {
+  const matches = (a: AssetMeta, filter: Filter) => {
       switch (filter) {
         case 'escolhidas':
           return a.flag === 'pick'
@@ -129,8 +143,17 @@ export function CullingView({ api }: { api: CatalogApi }) {
         default:
           return true
       }
-    })
-  }, [assets, filter, sizes])
+  }
+  const visible = useMemo(
+    () => [...assets].sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)).filter((a) => matches(a, filter)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [assets, filter, sizes],
+  )
+  const counts = useMemo(
+    () => Object.fromEntries(FILTERS.map(([id]) => [id, assets.filter((a) => matches(a, id)).length])) as Record<Filter, number>,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [assets, sizes],
+  )
 
   const missingFaces = assets.filter((a) => a.faces === undefined).length
   const [faceProgress, setFaceProgress] = useState<[number, number]>()
@@ -256,6 +279,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
           {FILTERS.map(([id, label]) => (
             <button key={id} className="chip" aria-pressed={filter === id} onClick={() => setFilter(id)}>
               {label}
+              <span className="count">{counts[id]}</span>
             </button>
           ))}
           <div className="spacer" />
@@ -270,11 +294,12 @@ export function CullingView({ api }: { api: CatalogApi }) {
           )}
           {missingFaces > 0 && (
             <button className="btn" onClick={runFaces} disabled={!!faceProgress} title="Detecta rostos, piscadas e foco no rosto nas fotos importadas antes da IA">
+              <ScanFace size={16} />
               {faceProgress ? `Analisando rostos ${faceProgress[0]}/${faceProgress[1]}…` : `Analisar rostos (${missingFaces})`}
             </button>
           )}
           <button className="btn primary" onClick={acceptSuggestions} title="Aplica as sugestões da IA às fotos visíveis (ou às selecionadas)">
-            Aceitar sugestões da IA
+            <Sparkles size={16} /> Aceitar sugestões da IA
           </button>
         </div>
         {loupe && active ? (
@@ -307,11 +332,11 @@ export function CullingView({ api }: { api: CatalogApi }) {
             )}
             {selection.size > 1 && <div className="muted">{selection.size} fotos selecionadas: estrelas e flags valem para todas.</div>}
             <div className="row">
-              <button className="btn" onClick={() => setFlag('pick')} aria-pressed={active.flag === 'pick'}>
-                Escolher <span className="kbd">P</span>
+              <button className="btn ok" style={{ flex: 1 }} onClick={() => setFlag('pick')} aria-pressed={active.flag === 'pick'}>
+                <Check size={15} /> Escolher <span className="kbd">P</span>
               </button>
-              <button className="btn warn" onClick={() => setFlag('reject')} aria-pressed={active.flag === 'reject'}>
-                Rejeitar <span className="kbd">X</span>
+              <button className="btn warn" style={{ flex: 1 }} onClick={() => setFlag('reject')} aria-pressed={active.flag === 'reject'}>
+                <X size={15} /> Rejeitar <span className="kbd">X</span>
               </button>
             </div>
             <div className="row" role="group" aria-label="Estrelas">
@@ -322,7 +347,9 @@ export function CullingView({ api }: { api: CatalogApi }) {
               ))}
             </div>
             <div className="divider" />
-            <h3>Análise automática</h3>
+            <h3>
+              <Gauge size={13} /> Análise automática
+            </h3>
             {an ? (
               <>
                 {[
@@ -335,7 +362,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
                       <span>{label}</span>
                       <span className="quiet">{v}</span>
                     </div>
-                    <div className="bar">
+                    <div className={`bar ${(v as number) < 35 ? 'lo' : (v as number) < 60 ? 'mid' : ''}`}>
                       <div style={{ width: `${v}%` }} />
                     </div>
                   </div>
@@ -351,7 +378,9 @@ export function CullingView({ api }: { api: CatalogApi }) {
               <div className="quiet">Sem análise.</div>
             )}
             <div className="divider" />
-            <h3>Rostos (IA)</h3>
+            <h3>
+              <ScanFace size={13} /> Rostos (IA)
+            </h3>
             {active.faces === undefined ? (
               <div className="quiet">Ainda não analisada.</div>
             ) : !active.faces.length ? (

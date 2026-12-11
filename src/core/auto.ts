@@ -47,8 +47,10 @@ export function autoAdjust(img: Pixels, faceLuma?: number): Partial<Adjustments>
     const rb = (r * (1 + 0.25 * t) + b * (1 - 0.25 * t)) / 2
     const ti = (1 - rb / g) / 0.2
     // Só um terço da correção: o "mundo cinza" erra em cenas dominadas por uma cor (pele, pôr do sol).
-    temperature = clamp(t * 100 * 0.35, -25, 25)
-    tint = clamp(ti * 100 * 0.35, -15, 15)
+    // Com rosto, a pele e o cenário puxam o "mundo cinza" para o quente: corrige bem menos.
+    const k = faceLuma !== undefined ? 0.12 : 0.35
+    temperature = clamp(t * 100 * k, -25, 25)
+    tint = clamp(ti * 100 * k, -15, 15)
   }
   const hiFrac = hi / n
   const loFrac = lo / n

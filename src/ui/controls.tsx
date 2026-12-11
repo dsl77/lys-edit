@@ -10,6 +10,7 @@ export function Slider({
   defaultValue = 0,
   format,
   disabled,
+  track,
 }: {
   label: string
   value: number
@@ -20,15 +21,21 @@ export function Slider({
   defaultValue?: number
   format?: (v: number) => string
   disabled?: boolean
+  /** Trilho colorido: matiz, temperatura ou tint. */
+  track?: 'hue' | 'temp' | 'tint'
 }) {
   const id = `s-${label.replace(/\W+/g, '-')}-${min}-${max}`
+  // O trecho aceso vai do ponto neutro até o valor atual.
+  const pos = (v: number) => `${(((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 100).toFixed(2)}%`
+  const origin = Math.max(min, Math.min(max, defaultValue))
+  const [a, b] = value < origin ? [pos(value), pos(origin)] : [pos(origin), pos(value)]
   return (
     <div className="slider" onDoubleClick={() => !disabled && onChange(defaultValue)} title="Clique duplo volta ao padrão" style={disabled ? { opacity: 0.45 } : undefined}>
       <label htmlFor={id}>{label}</label>
-      <output htmlFor={id} onClick={() => !disabled && onChange(defaultValue)}>
+      <output htmlFor={id} className={value === defaultValue ? 'zero' : undefined} onClick={() => !disabled && onChange(defaultValue)}>
         {format ? format(value) : value > 0 && min < 0 ? `+${value}` : value}
       </output>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} />
+      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled} className={track} style={{ ['--a' as string]: a, ['--b' as string]: b }} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   )
 }

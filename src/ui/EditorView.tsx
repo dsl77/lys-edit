@@ -1,3 +1,4 @@
+import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -216,7 +217,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
   return (
     <div className="workspace">
       <aside className="glass panel side" aria-label="Histórico, versões e presets">
-        <h3>Histórico</h3>
+        <h3>
+          <History size={13} /> Histórico
+        </h3>
         <div className="row">
           <button className="btn small" disabled={!canUndo(asset)} onClick={() => update(asset.id, undo)} title="Ctrl+Z">
             Desfazer
@@ -240,7 +243,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
           Redefinir ajustes
         </button>
         <div className="divider" />
-        <h3>Versões</h3>
+        <h3>
+          <GitBranch size={13} /> Versões
+        </h3>
         <div className="list">
           {asset.versions.map((v) => (
             <button key={v.id} onClick={() => change(`Versão: ${v.name}`, v.adjustments)}>
@@ -254,7 +259,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
           Salvar versão
         </button>
         <div className="divider" />
-        <h3>Presets</h3>
+        <h3>
+          <Bookmark size={13} /> Presets
+        </h3>
         <div className="list">
           {presets.map((p) => (
             <div key={p.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
@@ -282,6 +289,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
             </div>
           )}
           <div className="glass float" style={{ top: 12, left: 12, display: error ? 'none' : undefined }}>
+            {ready ? <span className="status-dot" data-before={before || undefined} /> : <Loader2 size={13} className="spin" />}
             {ready ? (before ? 'Antes' : 'Depois') : asset.raw ? 'Revelando RAW…' : 'Carregando…'} · {asset.name}
           </div>
           {tech && renderMs !== undefined && (
@@ -289,18 +297,22 @@ export function EditorView({ api }: { api: CatalogApi }) {
               prévia em {renderMs.toFixed(1)} ms
             </div>
           )}
-          <div className="glass float row" style={{ bottom: 12, left: '50%', transform: 'translateX(-50%)', padding: 6, flexWrap: 'nowrap' }}>
+          <div className="glass float dock" style={{ bottom: 14, left: '50%', transform: 'translateX(-50%)' }}>
+            <button className="btn small" onClick={() => step(-1)} aria-label="Foto anterior" title="Seta esquerda">
+              <ChevronLeft size={16} />
+            </button>
             <button className="btn small" aria-pressed={before} onMouseDown={() => setBefore(true)} onMouseUp={() => setBefore(false)} onMouseLeave={() => setBefore(false)} title="Segure Y">
-              Segure: antes
+              <SplitSquareHorizontal size={15} /> Antes
             </button>
             <button className="btn small" aria-pressed={showMask} onClick={() => setShowMask((v) => !v)} title="M">
-              {showMask ? 'Ocultar máscaras' : 'Ver máscaras'}
+              <ScanFace size={15} /> Máscaras
             </button>
-            <button className="btn small" onClick={() => step(-1)} aria-label="Foto anterior">
-              ←
+            <button className="btn small" onClick={runAuto} disabled={!ready} title="A">
+              <Wand2 size={15} /> Auto
             </button>
-            <button className="btn small" onClick={() => step(1)} aria-label="Próxima foto">
-              →
+            <span className="sep" />
+            <button className="btn small" onClick={() => step(1)} aria-label="Próxima foto" title="Seta direita">
+              <ChevronRight size={16} />
             </button>
           </div>
         </div>
@@ -321,13 +333,15 @@ export function EditorView({ api }: { api: CatalogApi }) {
 
         <details className="section" open>
           <summary>
-            <h2>Luz e cor</h2>
+            <h2>
+              <Sun size={16} /> Luz e cor
+            </h2>
           </summary>
-          <button className="btn small" style={{ width: '100%', marginBottom: 8 }} onClick={runAuto} disabled={!ready} title="A">
-            ✦ Automático
+          <button className="btn magic wide" style={{ marginBottom: 4 }} onClick={runAuto} disabled={!ready} title="A">
+            <Wand2 size={16} /> Ajuste automático
           </button>
-          <Slider label="Temperatura" value={adj.temperature} min={-100} max={100} onChange={(v) => change('Temperatura', { temperature: v })} />
-          <Slider label="Matiz (tint)" value={adj.tint} min={-100} max={100} onChange={(v) => change('Matiz', { tint: v })} />
+          <Slider label="Temperatura" track="temp" value={adj.temperature} min={-100} max={100} onChange={(v) => change('Temperatura', { temperature: v })} />
+          <Slider label="Matiz (tint)" track="tint" value={adj.tint} min={-100} max={100} onChange={(v) => change('Matiz', { tint: v })} />
           <Slider label="Exposição" value={adj.exposure} min={-4} max={4} step={0.05} format={fmtEv} onChange={(v) => change('Exposição', { exposure: v })} />
           <Slider label="Contraste" value={adj.contrast} min={-100} max={100} onChange={(v) => change('Contraste', { contrast: v })} />
           <Slider label="Altas luzes" value={adj.highlights} min={-100} max={100} onChange={(v) => change('Altas luzes', { highlights: v })} />
@@ -341,20 +355,24 @@ export function EditorView({ api }: { api: CatalogApi }) {
         <div className="divider" />
         <details className="section" open>
           <summary>
-            <h2>Retrato</h2>
+            <h2>
+              <Smile size={16} /> Retrato
+            </h2>
           </summary>
-          <div className="quiet" style={{ marginBottom: 6 }}>
+          <div className={`pill ${hasFaces ? '' : 'off'}`} style={{ alignSelf: 'flex-start' }}>
+            <ScanFace size={13} />
             {asset.faces === undefined
-              ? 'Rostos ainda não analisados nesta foto (use "Analisar rostos" na Seleção).'
+              ? 'Rostos ainda não analisados'
               : hasFaces
                 ? `${faces.length} ${faces.length === 1 ? 'rosto detectado' : 'rostos detectados'} pela IA.`
-                : 'Nenhum rosto detectado: o retoque usa só a cor da pele.'}
+                : 'Nenhum rosto detectado'}
           </div>
           <Slider label="Suavizar pele" value={adj.skinSmooth} min={0} max={100} onChange={(v) => change('Suavizar pele', { skinSmooth: v })} />
           <Slider label="Realçar olhos" value={adj.eyes} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Realçar olhos', { eyes: v })} />
           <Slider label="Clarear dentes" value={adj.teeth} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Clarear dentes', { teeth: v })} />
-          <div className="quiet">
-            Com rosto detectado, a pele é suavizada só dentro do rosto e do corpo, sem tocar olhos, sobrancelhas e lábios. "Ver máscaras" (M) mostra pele em rosa, olhos em azul e dentes em amarelo.
+          <div className="hint">
+            <Info size={14} />
+            <span>A pele é suavizada sem tocar olhos, sobrancelhas e lábios. Em Máscaras (M): pele em rosa, olhos em azul, dentes em amarelo.</span>
           </div>
           <Slider label="Nitidez" value={adj.sharpen} min={0} max={100} onChange={(v) => change('Nitidez', { sharpen: v })} />
         </details>
@@ -364,7 +382,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
             <div className="divider" />
             <details className="section">
               <summary>
-                <h2>HSL por cor</h2>
+                <h2>
+                  <Palette size={16} /> HSL por cor
+                </h2>
               </summary>
               <div className="seg" role="tablist">
                 {(
@@ -386,18 +406,22 @@ export function EditorView({ api }: { api: CatalogApi }) {
             <div className="divider" />
             <details className="section">
               <summary>
-                <h2>Separação de tons</h2>
+                <h2>
+                  <Blend size={16} /> Separação de tons
+                </h2>
               </summary>
-              <Slider label="Sombras: matiz" value={adj.splitShadowHue} min={0} max={360} defaultValue={220} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das sombras', { splitShadowHue: v })} />
+              <Slider label="Sombras: matiz" track="hue" value={adj.splitShadowHue} min={0} max={360} defaultValue={220} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das sombras', { splitShadowHue: v })} />
               <Slider label="Sombras: intensidade" value={adj.splitShadowSat} min={0} max={100} onChange={(v) => change('Separação: sombras', { splitShadowSat: v })} />
-              <Slider label="Altas luzes: matiz" value={adj.splitHighlightHue} min={0} max={360} defaultValue={40} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das luzes', { splitHighlightHue: v })} />
+              <Slider label="Altas luzes: matiz" track="hue" value={adj.splitHighlightHue} min={0} max={360} defaultValue={40} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das luzes', { splitHighlightHue: v })} />
               <Slider label="Altas luzes: intensidade" value={adj.splitHighlightSat} min={0} max={100} onChange={(v) => change('Separação: luzes', { splitHighlightSat: v })} />
               <Slider label="Equilíbrio" value={adj.splitBalance} min={-100} max={100} onChange={(v) => change('Separação: equilíbrio', { splitBalance: v })} />
             </details>
             <div className="divider" />
             <details className="section">
               <summary>
-                <h2>Efeitos</h2>
+                <h2>
+                  <Aperture size={16} /> Efeitos
+                </h2>
               </summary>
               <Slider label="Vinheta" value={adj.vignette} min={-100} max={100} onChange={(v) => change('Vinheta', { vignette: v })} />
             </details>
@@ -405,7 +429,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
         )}
 
         <div className="divider" />
-        <h3>Copiar e sincronizar</h3>
+        <h3>
+          <Copy size={13} /> Copiar e sincronizar
+        </h3>
         <div className="row" style={{ gap: 6 }}>
           {(Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).map((g) => (
             <button key={g} className="chip" aria-pressed={syncGroups.includes(g)} onClick={() => setSyncGroups((s) => (s.includes(g) ? s.filter((x) => x !== g) : [...s, g]))}>

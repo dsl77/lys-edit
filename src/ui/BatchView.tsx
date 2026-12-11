@@ -1,8 +1,15 @@
+import { Bookmark, Download, Images, FileArchive, FolderDown, PackageCheck, Settings2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { applyPartial } from '../core/adjustments'
 import { canWriteToFolder, DEFAULT_EXPORT, ExportJob, folderSink, formatDuration, zipSink, type ExportSettings, type JobState } from '../core/exporter'
 import { pushHistory } from '../core/history'
+import { useThumb } from './useThumb'
+
+function MosaicItem({ id }: { id: string }) {
+  const url = useThumb(id)
+  return <div>{url && <img src={url} alt="" loading="lazy" />}</div>
+}
 
 type Scope = 'escolhidas' | 'selecionadas' | 'estrelas' | 'todas'
 
@@ -79,7 +86,9 @@ export function BatchView({ api }: { api: CatalogApi }) {
   return (
     <div className="workspace">
       <main className="glass main panel" aria-label="Fila de processamento">
-        <h2>Lote</h2>
+        <h2>
+          <PackageCheck size={16} /> Lote
+        </h2>
         <div className="row">
           {(
             [
@@ -109,7 +118,9 @@ export function BatchView({ api }: { api: CatalogApi }) {
         <div className="muted">{targets.length} fotos neste lote.</div>
 
         <div className="divider" />
-        <h3>Aplicar preset ao lote</h3>
+        <h3>
+          <Bookmark size={13} /> Aplicar preset ao lote
+        </h3>
         <div className="row">
           <select className="btn" value={presetId} onChange={(e) => setPresetId(e.target.value)} aria-label="Preset">
             <option value="">Escolha um preset…</option>
@@ -126,7 +137,9 @@ export function BatchView({ api }: { api: CatalogApi }) {
         </div>
 
         <div className="divider" />
-        <h3>Exportação</h3>
+        <h3>
+          <Download size={13} /> Exportação
+        </h3>
         {job ? (
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -180,19 +193,35 @@ export function BatchView({ api }: { api: CatalogApi }) {
           <div className="row">
             {canWriteToFolder() && (
               <button className="btn primary" disabled={!targets.length} onClick={() => start(true)}>
-                Exportar para uma pasta
+                <FolderDown size={16} /> Exportar para uma pasta
               </button>
             )}
             <button className={`btn ${canWriteToFolder() ? '' : 'primary'}`} disabled={!targets.length} onClick={() => start(false)}>
-              Exportar em ZIP
+              <FileArchive size={16} /> Exportar em ZIP
             </button>
             <span className="quiet">Lotes grandes em ZIP são divididos em partes de 100 fotos.</span>
           </div>
         )}
+        <div className="divider" />
+        <h3>
+          <Images size={13} /> Fotos neste lote
+        </h3>
+        {targets.length ? (
+          <div className="mosaic">
+            {targets.slice(0, 47).map((t) => (
+              <MosaicItem key={t.id} id={t.id} />
+            ))}
+            {targets.length > 47 && <div className="more">+{targets.length - 47}</div>}
+          </div>
+        ) : (
+          <div className="quiet">Nenhuma foto neste lote.</div>
+        )}
       </main>
 
       <aside className="glass panel side-r" aria-label="Opções de exportação">
-        <h2>Opções de saída</h2>
+        <h2>
+          <Settings2 size={16} /> Opções de saída
+        </h2>
         <div className="field">
           <label htmlFor="fmt">Formato</label>
           <select id="fmt" value={settings.format} onChange={(e) => set('format', e.target.value as ExportSettings['format'])}>

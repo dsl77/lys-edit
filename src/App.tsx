@@ -1,3 +1,5 @@
+import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal } from 'lucide-react'
+import { Logo } from './ui/Logo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadAssets, loadPresets, saveAssets, savePresets } from './core/catalog'
 import type { AssetMeta, Preset } from './core/types'
@@ -9,11 +11,11 @@ import { ImportView } from './ui/ImportView'
 export type Workspace = 'importar' | 'selecionar' | 'editar' | 'lote'
 export type Mode = 'simples' | 'avancado' | 'tecnico'
 
-const WORKSPACES: { id: Workspace; label: string }[] = [
-  { id: 'importar', label: 'Importar' },
-  { id: 'selecionar', label: 'Selecionar' },
-  { id: 'editar', label: 'Editar' },
-  { id: 'lote', label: 'Lote' },
+const WORKSPACES: { id: Workspace; label: string; Icon: typeof ImageDown }[] = [
+  { id: 'importar', label: 'Importar', Icon: ImageDown },
+  { id: 'selecionar', label: 'Selecionar', Icon: LayoutGrid },
+  { id: 'editar', label: 'Editar', Icon: SlidersHorizontal },
+  { id: 'lote', label: 'Lote', Icon: PackageCheck },
 ]
 
 export interface CatalogApi {
@@ -108,7 +110,10 @@ export default function App() {
     <div className={`app ${reduceTransparency ? 'reduce-transparency' : ''}`}>
       <header className="glass topbar">
         <div className="brand" aria-label="LYS EDIT">
-          LYS<span> EDIT</span>
+          <Logo />
+          <div>
+            LYS<span> EDIT</span>
+          </div>
         </div>
         <nav className="tabs" aria-label="Áreas de trabalho">
           {WORKSPACES.map((w) => (
@@ -118,6 +123,7 @@ export default function App() {
               aria-current={workspace === w.id ? 'page' : undefined}
               onClick={() => setWorkspace(w.id)}
             >
+              <w.Icon size={16} strokeWidth={2} />
               {w.label}
             </button>
           ))}
@@ -136,13 +142,21 @@ export default function App() {
             </button>
           ))}
         </div>
-        <label className="row quiet" style={{ cursor: 'pointer' }}>
-          <input type="checkbox" checked={reduceTransparency} onChange={(e) => setReduceTransparency(e.target.checked)} />
-          Reduzir transparência
-        </label>
-        <div className="muted">
-          {assets.length} fotos · {picked} escolhidas
+        <div className="stat" title="Fotos no catálogo e escolhidas">
+          <Images size={14} />
+          <b>{assets.length}</b> fotos
+          <span className="dot" style={{ marginLeft: 4 }} />
+          <b>{picked}</b> escolhidas
         </div>
+        <button
+          className="icon-toggle"
+          aria-pressed={reduceTransparency}
+          onClick={() => setReduceTransparency(!reduceTransparency)}
+          title="Reduzir transparência (painéis opacos)"
+          aria-label="Reduzir transparência"
+        >
+          <Layers size={16} />
+        </button>
       </header>
 
       {!loaded ? (
@@ -159,6 +173,7 @@ export default function App() {
 
       {toast && (
         <div className="glass toast" role="status">
+          <CheckCircle2 size={18} />
           {toast}
         </div>
       )}
