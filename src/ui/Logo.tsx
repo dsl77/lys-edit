@@ -1,4 +1,4 @@
-/** Marca do LYS EDIT: uma lente de vidro com um feixe de luz. */
+/** Marca do NORVA PRO: uma lente de vidro com um feixe de luz. */
 export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">

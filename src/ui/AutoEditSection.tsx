@@ -187,7 +187,7 @@ export function AutoEditSection({ api, targets }: { api: CatalogApi; targets: As
           </div>
           <span className="quiet">
             {learnSet.length < MIN_SAMPLES
-              ? `Edite pelo menos ${MIN_SAMPLES} fotos no editor para o LYS aprender. Quanto mais variadas as cenas, melhor.`
+              ? `Edite pelo menos ${MIN_SAMPLES} fotos no editor para o NORVA PRO aprender. Quanto mais variadas as cenas, melhor.`
               : learnSet.length < 30
                 ? 'Já dá para aprender. Com 30 fotos ou mais, de cenas diferentes, o estilo fica mais fiel.'
                 : 'Boa quantidade de exemplos.'}

@@ -1,7 +1,7 @@
 [package]
 name = "lys-edit"
-version = "0.12.0"
-description = "LYS EDIT — app desktop"
+version = "0.13.0"
+description = "NORVA PRO — app desktop"
 edition = "2024"
 
 [lib]

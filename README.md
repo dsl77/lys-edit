@@ -1,6 +1,6 @@
-# LYS EDIT
+# NORVA PRO
 
-Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.12**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
+Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.13**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
 
 ## O que já funciona
 
@@ -9,7 +9,7 @@ Suíte profissional de seleção, edição e entrega de fotos. Esta é a **vers�
 | Importar | Arrastar arquivos ou pastas; RAW (Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Pentax, Leica, Hasselblad, Phase One, DNG e outros), JPEG, PNG, WebP, AVIF; metadados da câmera (modelo, lente, ISO, velocidade, abertura); verificação de integridade por SHA-256 ao gravar; duplicatas ignoradas; tudo processado localmente |
 | Selecionar | Grade com tamanho ajustável, lupa, estrelas, escolher/rejeitar, seleção múltipla, filtros; análise automática de nitidez (por região, sem punir o bokeh) e exposição; agrupamento de rajadas e duplicatas com a melhor foto de cada grupo; IA de rostos: olhos fechados, foco no rosto (anula "desfocada" quando só o fundo está desfocado), sorriso, caixas dos rostos na lupa, filtro "Olhos fechados"; "Aceitar sugestões da IA" com desfazer; "Analisar rostos" para fotos antigas |
 | Editar | Renderização em GPU (WebGL2), não destrutiva; RAW revelado em ponto flutuante de 16 bits (half float); balanço de branco, exposição, contraste, altas luzes, sombras, brancos, pretos, vibração, saturação, nitidez, HSL de 8 faixas, separação de tons, vinheta; botão Automático (exposição pela pele do rosto, balanço de branco conservador, recuperação de luzes e sombras); retoque guiado pela IA de rostos: suavização de pele só no rosto e no corpo, preservando olhos, sobrancelhas e lábios, realce dos olhos, clareamento dos dentes, suavização de olheiras, remoção de imperfeições e desfoque e troca de fundo (cor lisa, fundo de estúdio em degradê ou imagem sua, com borda do recorte ajustável) com recorte de pessoa por IA (com visualização das máscaras); escopos (histograma RGB, forma de onda, parade RGB e vetorscópio com linha de pele) e aviso de recorte na foto (tecla J); pincel de manchas (corrigir ou clonar, até 32 pontos, origem escolhida automaticamente, tecla H); ajustes locais (até 4 por foto: gradiente, radial e pincel com borracha, cada um com exposição, contraste, temperatura, tint, saturação e nitidez, máscara visível e inversão); histórico ilimitado com desfazer/refazer; versões nomeadas; presets; copiar/colar e sincronizar ajustes por grupo |
-| Lote | Galeria para o cliente sem servidor (pasta ou ZIP com index.html: título, estúdio, mensagem, senha simples, validade, limite de favoritas, download opcional, marca d'água); o cliente marca favoritas e comenta e devolve um código que se cola em Selecionar → Seleção do cliente (filtro e marca "Cliente", comentários na análise); edição automática em lote: o LYS aprende o seu estilo com as fotos que você editou (pelo menos 5) e aplica nas demais, somando a correção de luz e cor de cada foto ao seu jeito de editar; vários estilos salvos, intensidade, mesma luz nas fotos da mesma sequência, retoque nos retratos, fotos já editadas preservadas e desfazer o lote; aplicar preset a um conjunto; exportação em fila com pausa, cancelamento, tempo estimado, relatório de falhas; JPEG, PNG ou WebP; redimensionamento; nomes por modelo (`{nome}`, `{seq}`, `{data}`, `{estrelas}`); marca d'água; grava direto numa pasta (Chrome/Edge) ou em ZIPs de 100 fotos |
+| Lote | Galeria para o cliente sem servidor (pasta ou ZIP com index.html: título, estúdio, mensagem, senha simples, validade, limite de favoritas, download opcional, marca d'água; sem download, bloqueia botão direito, arrastar, salvar e imprimir, e as fotos podem ir dentro do próprio index.html); o cliente marca favoritas e comenta e devolve um código que se cola em Selecionar → Seleção do cliente (filtro e marca "Cliente", comentários na análise); edição automática em lote: o NORVA PRO aprende o seu estilo com as fotos que você editou (pelo menos 5) e aplica nas demais, somando a correção de luz e cor de cada foto ao seu jeito de editar; vários estilos salvos, intensidade, mesma luz nas fotos da mesma sequência, retoque nos retratos, fotos já editadas preservadas e desfazer o lote; aplicar preset a um conjunto; exportação em fila com pausa, cancelamento, tempo estimado, relatório de falhas; JPEG, PNG ou WebP; redimensionamento; nomes por modelo (`{nome}`, `{seq}`, `{data}`, `{estrelas}`); marca d'água; grava direto numa pasta (Chrome/Edge) ou em ZIPs de 100 fotos |
 | Interface | Todo botão, aba, campo e controle explica o que faz ao passar o mouse ou focar pelo teclado, com o atalho quando houver; escura, estilo glass, com fundo neutro 18% atrás da foto; modos Simples, Avançado e Técnico; opção "Reduzir transparência"; navegação completa por teclado |
 
 ## Desktop: as fotos ficam nas suas pastas
@@ -24,11 +24,11 @@ No app desktop, "Adicionar pastas" (ou arrastar pastas para a janela) não copia
 
 ### Leveza
 
-O LYS não cria arquivos temporários: exportações e cópias são gravadas direto no destino, e o catálogo guarda só miniaturas e edições. Nada fica rodando à toa: as pastas são observadas por eventos do sistema, a checagem de arquivos fora do lugar acontece ao abrir e quando a janela volta ao foco, a IA de rostos é desligada após 45 s sem uso, o cache de miniaturas na memória tem limite e o histograma só é recalculado quando o controle para de mexer.
+O NORVA PRO não cria arquivos temporários: exportações e cópias são gravadas direto no destino, e o catálogo guarda só miniaturas e edições. Nada fica rodando à toa: as pastas são observadas por eventos do sistema, a checagem de arquivos fora do lugar acontece ao abrir e quando a janela volta ao foco, a IA de rostos é desligada após 45 s sem uso, o cache de miniaturas na memória tem limite e o histograma só é recalculado quando o controle para de mexer.
 
 ## Como usar sem instalar nada
 
-Abra `LYS-EDIT.html` (gerado por `npm run build:arquivo`) no Chrome ou no Edge. O catálogo fica salvo no próprio navegador.
+Abra `NORVA-PRO.html` (gerado por `npm run build:arquivo`) no Chrome ou no Edge. O catálogo fica salvo no próprio navegador.
 
 ## App desktop
 
@@ -69,5 +69,5 @@ O núcleo (`src/core`) não depende de React, para poder ser trocado pelo núcle
 2. Perfis de câmera e gerenciamento de cor completo (OpenColorIO), saída em Display P3.
 3. IA local, parte 3: reconhecimento de pessoas para separar fotos por convidado.
 4. Tethering Canon e Sony.
-5. Galeria hospedada pelo LYS, com link curto e seleção que volta sozinha (exige servidor e conta); hoje a galeria é um arquivo que você publica onde quiser.
+5. Galeria hospedada pelo NORVA PRO, com link curto e seleção que volta sozinha (exige servidor e conta); hoje a galeria é um arquivo que você publica onde quiser.
 6. Idiomas inglês e espanhol.

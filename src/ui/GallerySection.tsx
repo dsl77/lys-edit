@@ -117,6 +117,9 @@ export function GallerySection({
           <input type="checkbox" checked={opt.allowDownload} onChange={(e) => set('allowDownload', e.target.checked)} /> Permitir que o cliente baixe as fotos
         </label>
         <label className="row quiet">
+          <input type="checkbox" checked={opt.embed} onChange={(e) => set('embed', e.target.checked)} /> Fotos dentro do arquivo da galeria
+        </label>
+        <label className="row quiet">
           <input type="checkbox" checked={useWm} disabled={!watermark.text} onChange={(e) => setUseWm(e.target.checked)} /> Usar a marca d'água das opções de saída
         </label>
       </div>
@@ -129,7 +132,7 @@ export function GallerySection({
         <button className={`btn ${canWriteToFolder() || isDesktop() ? '' : 'primary'}`} disabled={!targets.length} onClick={() => create(false)}>
           <FileArchive size={16} /> Criar galeria em ZIP
         </button>
-        <span className="quiet">{targets.length} fotos. A senha é uma porta simples na frente da galeria, não uma proteção forte.</span>
+        <span className="quiet">{targets.length} fotos.{opt.embed ? ' Sai um arquivo só (index.html).' : ''} Sem download, a galeria bloqueia botão direito, arrastar e salvar; para proteger de verdade contra cópia, use também a marca d'água.</span>
       </div>
     </section>
   )

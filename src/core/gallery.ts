@@ -5,7 +5,7 @@ import type { AssetMeta } from './types'
  * Galeria para o cliente, sem servidor: uma pasta (ou ZIP) com as fotos e um index.html que
  * abre em qualquer navegador, inclusive no celular, e pode ser hospedada em qualquer lugar.
  * O cliente marca as favoritas e deixa comentários; ao terminar, gera um código de seleção que
- * o fotógrafo cola no LYS para marcar as fotos. Nada é enviado para servidor nenhum.
+ * o fotógrafo cola no NORVA PRO para marcar as fotos. Nada é enviado para servidor nenhum.
  */
 export interface GalleryOptions {
   title: string
@@ -18,6 +18,8 @@ export interface GalleryOptions {
   /** 0 = sem limite. */
   maxFavorites: number
   allowDownload: boolean
+  /** Fotos dentro do próprio index.html: o cliente não recebe os JPEGs soltos. */
+  embed: boolean
 }
 
 export const DEFAULT_GALLERY: GalleryOptions = {
@@ -28,6 +30,7 @@ export const DEFAULT_GALLERY: GalleryOptions = {
   expires: '',
   maxFavorites: 0,
   allowDownload: false,
+  embed: true,
 }
 
 export interface GalleryPhoto {
@@ -46,7 +49,7 @@ export interface Selection {
   notes: Record<string, string>
 }
 
-const PREFIX = 'LYS-SELECAO:'
+const PREFIX = 'NORVA-SELECAO:'
 
 function b64encode(s: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(s)))
@@ -61,7 +64,7 @@ export function encodeSelection(sel: Selection): string {
 
 /** Lê o código que o cliente enviou (aceita o texto da mensagem inteira, com o código no meio). */
 export function decodeSelection(text: string): Selection | undefined {
-  const m = text.match(/LYS-SELECAO:([A-Za-z0-9+/=]+)/)
+  const m = text.match(/(?:NORVA|NORVA PRO)-SELECAO:([A-Za-z0-9+/=]+)/)
   if (!m) return undefined
   try {
     const v = JSON.parse(b64decode(m[1]))
@@ -110,11 +113,11 @@ button.on{background:#f2c9c4;color:#2a1615;border-color:transparent}button.prima
 .count{color:#9aa6b2}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46vw,260px),1fr));gap:8px;padding:12px;max-width:1500px;margin:0 auto}
 figure{margin:0;position:relative;aspect-ratio:3/2;background:#1a2129;border-radius:6px;overflow:hidden;cursor:zoom-in}
-figure img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s}figure:hover img{transform:scale(1.02)}
+figure .ph{position:absolute;inset:0;background:center/cover no-repeat;transition:transform .3s}figure:hover .ph{transform:scale(1.02)}
 .heart{position:absolute;right:8px;bottom:8px;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);border:0;font-size:20px;line-height:1}
 .heart.on{background:#f2c9c4;color:#b3261e}.noted::after{content:"✎";position:absolute;left:10px;bottom:10px;font-size:14px;background:rgba(0,0,0,.5);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
 .lb{position:fixed;inset:0;z-index:10;background:rgba(6,8,10,.96);display:none;flex-direction:column}.lb.open{display:flex}
-.lb .img{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:8px}.lb img{max-width:100%;max-height:100%;object-fit:contain}
+.lb .img{flex:1;min-height:0;margin:8px;background:center/contain no-repeat}
 .lb .tools{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px}
 .lb textarea{width:min(560px,92vw);min-height:44px;background:#141a20;color:inherit;border:1px solid #2c3640;border-radius:12px;padding:10px;font:inherit}
 .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;padding:0;border-radius:50%;background:rgba(0,0,0,.5)}.prev{left:10px}.next{right:10px}
@@ -123,7 +126,7 @@ figure img{width:100%;height:100%;object-fit:cover;display:block;transition:tran
 .send{position:fixed;inset:0;z-index:30;background:rgba(6,8,10,.9);display:none;place-items:center}.send.open{display:grid}
 .card{background:#151b21;border:1px solid #27313b;border-radius:18px;padding:22px;width:min(560px,92vw);display:flex;flex-direction:column;gap:12px}
 .card code{display:block;word-break:break-all;background:#0d1115;border-radius:10px;padding:10px;font-size:12px;max-height:120px;overflow:auto;color:#9fd9f2}
-.row{display:flex;gap:8px;flex-wrap:wrap}.muted{color:#9aa6b2;font-size:13px}footer{text-align:center;color:#6b7783;font-size:12px;padding:30px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.protect,.protect *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}.protect textarea{-webkit-user-select:text;user-select:text}.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:#1c242c;border:1px solid #2c3640;border-radius:999px;padding:10px 18px;z-index:40;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:1}@media print{body{display:none!important}}.muted{color:#9aa6b2;font-size:13px}footer{text-align:center;color:#6b7783;font-size:12px;padding:30px}
 </style>
 </head>
 <body>
@@ -142,6 +145,14 @@ if(D.pass&&sessionStorage.getItem(KEY+':ok')!=='1'){
   var inp=el('input',{type:'password',placeholder:'Senha da galeria','aria-label':'Senha da galeria',autofocus:''});var err=el('p',{class:'muted'});
   var f=el('form',{onsubmit:function(e){e.preventDefault();sha(D.id+':'+inp.value).then(function(h){if(h===D.pass){sessionStorage.setItem(KEY+':ok','1');gate.remove();start()}else err.textContent='Senha incorreta.'})}},[el('h1',{text:D.title}),el('p',{class:'muted',text:'Digite a senha que o fotógrafo enviou.'}),inp,el('button',{class:'primary',type:'submit',text:'Entrar'}),err]);
   var gate=el('div',{class:'gate'},[f]);app.appendChild(gate);return}
+if(!D.download){
+  document.documentElement.classList.add('protect');
+  var tt=document.createElement('div');tt.className='toast';tt.textContent='As fotos desta galeria são protegidas pelo fotógrafo.';document.body.appendChild(tt);var tth;
+  var warn=function(e){e.preventDefault();tt.classList.add('on');clearTimeout(tth);tth=setTimeout(function(){tt.classList.remove('on')},1800)};
+  document.addEventListener('contextmenu',function(e){if(e.target.tagName!=='TEXTAREA')warn(e)});
+  document.addEventListener('dragstart',warn);
+  document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='s'||k==='p'||k==='u'))warn(e)});
+}
 start();
 function start(){
 var only=false,cur=-1;
@@ -151,22 +162,23 @@ var sendBtn=el('button',{class:'primary',title:'Gera a sua seleção para enviar
 app.appendChild(el('header',{},[el('div',{class:'studio',text:D.studio||''}),el('h1',{text:D.title}),el('p',{class:'msg',text:D.message||''})]));
 app.appendChild(el('div',{class:'bar'},[count,onlyBtn,sendBtn]));
 var grid=el('main');app.appendChild(grid);
-app.appendChild(el('footer',{text:'Galeria feita com LYS EDIT'}));
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){var f=e.target;f._ph.style.backgroundImage='url("'+f._src+'")';io.unobserve(f)}})},{rootMargin:'600px'});
+app.appendChild(el('footer',{text:'Galeria feita com NORVA PRO'}));
 var figs=D.photos.map(function(p,i){
   var h=el('button',{class:'heart','aria-label':'Favoritar '+p[2],title:'Marcar como favorita',onclick:function(e){e.stopPropagation();toggle(p[0])}},[document.createTextNode('♡')]);
-  var f=el('figure',{onclick:function(){openLb(i)}},[el('img',{src:p[1],alt:p[2],loading:'lazy'}),h]);f._h=h;f._id=p[0];grid.appendChild(f);return f});
+  var ph=el('div',{class:'ph',role:'img','aria-label':p[2]});var f=el('figure',{onclick:function(){openLb(i)}},[ph,h]);f._h=h;f._id=p[0];f._ph=ph;f._src=p[1];grid.appendChild(f);io.observe(f);return f});
 function nfav(){return Object.keys(st.fav).filter(function(k){return st.fav[k]}).length}
 function toggle(id){if(!st.fav[id]&&D.max&&nfav()>=D.max){alert('Você pode escolher até '+D.max+' fotos. Desmarque alguma para trocar.');return}st.fav[id]=!st.fav[id];save();render()}
 function render(){figs.forEach(function(f){var on=!!st.fav[f._id];f._h.classList.toggle('on',on);f._h.textContent=on?'♥':'♡';f.classList.toggle('noted',!!st.notes[f._id]);f.style.display=only&&!on?'none':''});
   count.textContent=nfav()+(D.max?' de '+D.max:'')+' favoritas · '+D.photos.length+' fotos';if(cur>=0)lbSync()}
-var lbImg=el('img',{alt:''});var lbHeart=el('button',{title:'Marcar como favorita',onclick:function(){toggle(D.photos[cur][0])}});
+var lbImg=el('div',{class:'img',role:'img'});var lbHeart=el('button',{title:'Marcar como favorita',onclick:function(){toggle(D.photos[cur][0])}});
 var note=el('textarea',{placeholder:'Comentário para o fotógrafo (ex.: clarear, recortar, preto e branco)','aria-label':'Comentário para o fotógrafo',oninput:function(){var id=D.photos[cur][0];if(note.value.trim())st.notes[id]=note.value;else delete st.notes[id];save()}});
 var dl=el('a',{class:'muted',download:'',title:'Baixar esta foto'},[document.createTextNode('Baixar')]);
-var lb=el('div',{class:'lb',role:'dialog','aria-label':'Foto ampliada'},[el('div',{class:'img'},[lbImg]),
+var lb=el('div',{class:'lb',role:'dialog','aria-label':'Foto ampliada'},[lbImg,
   el('button',{class:'nav prev','aria-label':'Foto anterior',onclick:function(){go(-1)}},[document.createTextNode('‹')]),el('button',{class:'nav next','aria-label':'Próxima foto',onclick:function(){go(1)}},[document.createTextNode('›')]),
   el('div',{class:'tools'},[lbHeart,note].concat(D.download?[dl]:[]).concat([el('button',{title:'Fechar (Esc)',onclick:closeLb},[document.createTextNode('Fechar')])]))]);
 app.appendChild(lb);
-function lbSync(){var p=D.photos[cur];lbImg.src=p[1];lbImg.alt=p[2];var on=!!st.fav[p[0]];lbHeart.textContent=on?'♥ Favorita':'♡ Favoritar';lbHeart.classList.toggle('on',on);if(document.activeElement!==note)note.value=st.notes[p[0]]||'';dl.href=p[1]}
+function lbSync(){var p=D.photos[cur];lbImg.style.backgroundImage='url("'+p[1]+'")';lbImg.setAttribute('aria-label',p[2]);dl.setAttribute('download',p[2]);var on=!!st.fav[p[0]];lbHeart.textContent=on?'♥ Favorita':'♡ Favoritar';lbHeart.classList.toggle('on',on);if(document.activeElement!==note)note.value=st.notes[p[0]]||'';dl.href=p[1]}
 function openLb(i){cur=i;lb.classList.add('open');lbSync()}function closeLb(){cur=-1;lb.classList.remove('open')}
 function go(d){var n=D.photos.length;for(var k=1;k<=n;k++){var j=(cur+d*k+n)%n;if(!only||st.fav[D.photos[j][0]]){cur=j;break}}lbSync()}
 document.addEventListener('keydown',function(e){if(cur<0||e.target===note)return;if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape')closeLb();else if(e.key===' '||e.key==='f'){e.preventDefault();toggle(D.photos[cur][0])}});
@@ -178,7 +190,7 @@ var send=el('div',{class:'send'},[el('div',{class:'card'},[el('h2',{text:'Sua se
     el('button',{onclick:function(){send.classList.remove('open')}},[document.createTextNode('Voltar')])]),copied])]);
 app.appendChild(send);
 function selCode(){var fav=Object.keys(st.fav).filter(function(k){return st.fav[k]});var notes={};Object.keys(st.notes).forEach(function(k){notes[k]=st.notes[k]});
-  var j=JSON.stringify({g:D.id,fav:fav,notes:notes});return 'LYS-SELECAO:'+btoa(String.fromCharCode.apply(null,Array.from(new TextEncoder().encode(j))))}
+  var j=JSON.stringify({g:D.id,fav:fav,notes:notes});return 'NORVA-SELECAO:'+btoa(String.fromCharCode.apply(null,Array.from(new TextEncoder().encode(j))))}
 function msg(){return 'Minha seleção da galeria "'+D.title+'" ('+nfav()+' fotos): '+selCode()}
 function openSend(){code.textContent=selCode();copied.textContent='';send.classList.add('open')}
 render()}
@@ -221,6 +233,10 @@ export function gallerySink(inner: ExportSink, id: string, opt: GalleryOptions):
     label: inner.label,
     photos,
     async write(name, data, asset) {
+      if (opt.embed) {
+        if (asset) photos.push({ id: shortId(asset), file: await dataUrl(data), name: asset.name })
+        return
+      }
       await inner.write(name, data, asset)
       if (asset) photos.push({ id: shortId(asset), file: encodeURIComponent(name), name: asset.name })
     },
@@ -229,4 +245,12 @@ export function gallerySink(inner: ExportSink, id: string, opt: GalleryOptions):
       await inner.close()
     },
   }
+}
+
+/** Foto como data URL, convertida em blocos (sem estourar a pilha em arquivos grandes). */
+async function dataUrl(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return `data:${blob.type || 'image/jpeg'};base64,${btoa(bin)}`
 }

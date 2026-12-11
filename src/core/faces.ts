@@ -62,7 +62,7 @@ export async function detectFaces(source: ImageBitmap | Blob): Promise<FaceInfo[
     failures = 0
     return faces
   } catch (err) {
-    console.warn('[LYS] falha na IA de rostos:', err)
+    console.warn('[NORVA] falha na IA de rostos:', err)
     // Três falhas seguidas: a IA não roda neste aparelho; o app segue sem ela.
     if (++failures >= 3) disabled = true
     return undefined
@@ -103,7 +103,7 @@ export async function personMask(key: string, source: Blob): Promise<PersonMask 
     while (personCache.size > 6) personCache.delete(personCache.keys().next().value as string)
     return mask
   } catch (err) {
-    console.warn('[LYS] recorte de pessoa indisponível:', err)
+    console.warn('[NORVA] recorte de pessoa indisponível:', err)
     return undefined
   }
 }

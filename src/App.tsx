@@ -75,7 +75,7 @@ export default function App() {
   }, [])
 
   // Desktop: pastas observadas. O sistema operacional avisa quando surge um arquivo;
-  // só então o LYS lê a foto. Nada roda enquanto as pastas estão paradas.
+  // só então o NORVA PRO lê a foto. Nada roda enquanto as pastas estão paradas.
   const watchKey = ingest.watch.join('|')
   useEffect(() => {
     if (!loaded || !isDesktop()) return
@@ -171,10 +171,10 @@ export default function App() {
     <div className={`app ${reduceTransparency ? 'reduce-transparency' : ''}`}>
       <Tooltips />
       <header className="glass topbar">
-        <div className="brand" aria-label="LYS EDIT">
+        <div className="brand" aria-label="NORVA PRO">
           <Logo />
           <div>
-            LYS<span> EDIT</span>
+            NORVA<span> PRO</span>
           </div>
         </div>
         <nav className="tabs" aria-label="Áreas de trabalho">

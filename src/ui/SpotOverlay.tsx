@@ -173,7 +173,7 @@ export function SpotsSection({
           </div>
           <Slider label="Tamanho do pincel" value={Math.round(size * 1000) / 10} min={0.3} max={12} step={0.1} defaultValue={1.5} onChange={(v) => setSize(v / 100)} format={(v) => `${v.toFixed(1)}%`} />
           <span className="quiet">
-            Clique na mancha. O LYS escolhe de onde copiar; arraste o círculo tracejado para mudar. {spots.length}/{MAX_SPOTS} pontos.
+            Clique na mancha. O NORVA PRO escolhe de onde copiar; arraste o círculo tracejado para mudar. {spots.length}/{MAX_SPOTS} pontos.
           </span>
         </>
       )}

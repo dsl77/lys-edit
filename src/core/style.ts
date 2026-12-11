@@ -2,7 +2,7 @@ import { cloneAdjustments, defaultAdjustments } from './adjustments'
 import type { Adjustments, AssetMeta } from './types'
 
 /**
- * Estilo pessoal aprendido: o LYS compara cada foto que você editou com o que o ajuste
+ * Estilo pessoal aprendido: o NORVA PRO compara cada foto que você editou com o que o ajuste
  * automático faria nela e guarda a diferença típica (mediana). Na edição em lote, cada foto
  * nova recebe a correção automática dela (luz e cor da cena) mais o seu jeito de editar.
  */

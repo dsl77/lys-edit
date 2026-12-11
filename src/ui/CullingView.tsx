@@ -354,8 +354,8 @@ export function CullingView({ api }: { api: CatalogApi }) {
             <h3 style={{ margin: 0 }}>
               <Heart size={13} /> Seleção do cliente
             </h3>
-            <span className="quiet">Cole aqui a mensagem que o cliente enviou pela galeria (com o código LYS-SELECAO). As favoritas ganham a marca "Cliente" e os comentários aparecem na análise da foto.</span>
-            <textarea aria-label="Código da seleção do cliente" placeholder="Minha seleção da galeria… LYS-SELECAO:…" value={clientCode} onChange={(e) => setClientCode(e.target.value)} />
+            <span className="quiet">Cole aqui a mensagem que o cliente enviou pela galeria (com o código NORVA-SELECAO). As favoritas ganham a marca "Cliente" e os comentários aparecem na análise da foto.</span>
+            <textarea aria-label="Código da seleção do cliente" placeholder="Minha seleção da galeria… NORVA-SELECAO:…" value={clientCode} onChange={(e) => setClientCode(e.target.value)} />
             <div className="row">
               <label className="row quiet">
                 <input type="checkbox" checked={clientPick} onChange={(e) => setClientPick(e.target.checked)} /> Marcar as favoritas como escolhidas

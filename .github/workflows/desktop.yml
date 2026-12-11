@@ -1,6 +1,6 @@
 name: App desktop
 
-# Gera os instaladores do LYS EDIT para Windows, macOS (Apple Silicon e Intel) e Linux
+# Gera os instaladores do NORVA PRO para Windows, macOS (Apple Silicon e Intel) e Linux
 # a cada tag "v*" ou manualmente, e publica um rascunho de release com os arquivos.
 on:
   workflow_dispatch:
@@ -56,7 +56,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: 'LYS EDIT v__VERSION__'
-          releaseBody: 'Instaladores do LYS EDIT. Baixe o arquivo do seu sistema.'
+          releaseName: 'NORVA PRO v__VERSION__'
+          releaseBody: 'Instaladores do NORVA PRO. Baixe o arquivo do seu sistema.'
           releaseDraft: true
           args: ${{ matrix.args }}

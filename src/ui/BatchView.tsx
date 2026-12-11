@@ -71,7 +71,7 @@ export function BatchView({ api }: { api: CatalogApi }) {
     if (!targets.length) return
     let sink
     try {
-      sink = toFolder ? (isDesktop() ? await desktopFolderSink() : await folderSink()) : zipSink(`lys-edit-${new Date().toISOString().slice(0, 10)}`, download)
+      sink = toFolder ? (isDesktop() ? await desktopFolderSink() : await folderSink()) : zipSink(`norva-pro-${new Date().toISOString().slice(0, 10)}`, download)
     } catch {
       return // usuário cancelou a escolha da pasta
     }
