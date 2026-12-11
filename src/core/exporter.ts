@@ -12,6 +12,8 @@ export interface ExportSettings {
   nameTemplate: string // tokens: {nome} {seq} {data} {estrelas}
   watermark: string // vazio = sem marca d'água
   watermarkOpacity: number // 0..100
+  /** Perfil de cor do arquivo: sRGB (padrão, web e laboratórios) ou Display P3 (gamut maior). */
+  colorSpace?: 'srgb' | 'display-p3'
 }
 
 export const DEFAULT_EXPORT: ExportSettings = {
@@ -84,7 +86,8 @@ export class ExportJob {
     const used = new Set<string>()
     const durations: number[] = []
     const canvas = new OffscreenCanvas(1, 1)
-    const renderer = new Renderer(canvas)
+    const p3 = settings.colorSpace === 'display-p3'
+    const renderer = new Renderer(canvas, { p3 })
     onUpdate({ ...state })
     try {
       for (let i = 0; i < assets.length; i++) {
@@ -103,7 +106,7 @@ export class ExportJob {
           renderer.render(asset.adjustments)
           const target = settings.longEdge > 0 ? Math.min(1, settings.longEdge / Math.max(renderer.width, renderer.height)) : 1
           const final = new OffscreenCanvas(Math.round(renderer.width * target), Math.round(renderer.height * target))
-          const ctx = final.getContext('2d')!
+          const ctx = final.getContext('2d', { colorSpace: renderer.p3 ? 'display-p3' : 'srgb' })!
           ctx.imageSmoothingQuality = 'high'
           ctx.drawImage(canvas, 0, 0, final.width, final.height)
           if (settings.watermark.trim()) drawWatermark(ctx, final.width, final.height, settings.watermark, settings.watermarkOpacity)

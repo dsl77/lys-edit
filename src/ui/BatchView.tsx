@@ -254,6 +254,13 @@ export function BatchView({ api }: { api: CatalogApi }) {
             <option value="image/webp">WebP</option>
           </select>
         </div>
+        <div className="field">
+          <label htmlFor="cs">Perfil de cor</label>
+          <select id="cs" value={settings.colorSpace ?? 'srgb'} onChange={(e) => set('colorSpace', e.target.value as ExportSettings['colorSpace'])}>
+            <option value="srgb">sRGB (web, redes sociais, laboratórios)</option>
+            <option value="display-p3">Display P3 (cores mais vivas em telas modernas)</option>
+          </select>
+        </div>
         {settings.format !== 'image/png' && (
           <div className="field">
             <label htmlFor="q">Qualidade: {settings.quality}</label>
@@ -286,7 +293,7 @@ export function BatchView({ api }: { api: CatalogApi }) {
             <input id="wmo" type="range" min={10} max={100} value={settings.watermarkOpacity} onChange={(e) => set('watermarkOpacity', Number(e.target.value))} />
           </div>
         )}
-        <div className="quiet">A exportação aplica todos os ajustes na resolução escolhida. Perfil de cor de saída: sRGB.</div>
+        <div className="quiet">A exportação aplica todos os ajustes na resolução escolhida e grava o perfil de cor no arquivo. Na dúvida, use sRGB.</div>
       </aside>
     </div>
   )

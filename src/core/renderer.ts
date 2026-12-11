@@ -94,6 +94,7 @@ uniform vec3 u_splitShadow, u_splitHigh;
 uniform float u_splitShadowAmt, u_splitHighAmt, u_splitBalance;
 uniform int u_showMask;
 uniform int u_clip;
+uniform int u_p3; // saída em Display P3: converte o resultado sem cortar as cores fora do sRGB
 uniform float u_scale; // tamanho relativo a uma prévia de 2048 px, para o retoque parecer igual em qualquer resolução
 
 vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -309,6 +310,12 @@ void main() {
     // Máscara dos ajustes locais em vermelho, como um papel vegetal sobre a foto.
     p = mix(p, vec3(1.0, 0.3, 0.2), max(max(lw.r, lw.g), max(lw.b, lw.a)) * 0.55);
   }
+  if (u_p3 == 1) {
+    // Cores mais saturadas que o sRGB (valores negativos aqui) cabem no gamut maior do P3.
+    vec3 l = sign(p) * pow(abs(p), vec3(2.2));
+    l = mat3(0.8225, 0.0332, 0.0171, 0.1774, 0.9669, 0.0724, 0.0, 0.0, 0.9108) * l;
+    p = sign(l) * pow(abs(l), vec3(1.0 / 2.2));
+  }
   if (u_clip == 1) {
     // Aviso de recorte: vermelho onde algum canal estoura, azul onde tudo vira preto.
     vec3 c = clamp(p, 0.0, 1.0);
@@ -356,11 +363,17 @@ export class Renderer {
   width = 0
   height = 0
 
-  constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
+  /** Espaço de cor da saída: sRGB ou Display P3 (gamut maior, telas e celulares modernos). */
+  readonly p3: boolean
+
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { p3?: boolean } = {}) {
     this.canvas = canvas
     const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false }) as WebGL2RenderingContext | null
     if (!gl) throw new Error('WebGL2 não está disponível neste navegador.')
     this.gl = gl
+    const g = gl as WebGL2RenderingContext & { drawingBufferColorSpace?: string }
+    this.p3 = !!opts.p3 && 'drawingBufferColorSpace' in g
+    if (this.p3) g.drawingBufferColorSpace = 'display-p3'
     this.program = this.link(VERT, FRAG)
     const buf = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
@@ -695,6 +708,7 @@ export class Renderer {
     f('u_splitBalance', a.splitBalance / 100)
     gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : opts.showLocal ? 2 : 0)
     gl.uniform1i(this.u('u_clip'), opts.clip ? 1 : 0)
+    gl.uniform1i(this.u('u_p3'), this.p3 ? 1 : 0)
     f('u_scale', Math.max(0.5, Math.max(this.width, this.height) / 2048))
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }

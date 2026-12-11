@@ -153,6 +153,7 @@ export const HINTS: Record<string, string> = {
   "retomar": "Continua a exportação pausada.",
   "cancelar": "Interrompe o trabalho em andamento.",
   "novo lote": "Limpa o resultado da exportação para montar outro lote.",
+  "perfil de cor": "sRGB funciona em qualquer lugar. Display P3 guarda cores mais saturadas para iPhone, Mac e telas modernas; outras telas mostram como sRGB.",
   "formato": "Tipo de arquivo de saída. JPEG para entregar; PNG sem perda; WebP menor para web.",
   "qualidade": "Qualidade da compressão. 90 é um bom equilíbrio entre qualidade e tamanho.",
   "lado maior": "Tamanho do lado maior da foto em pixels. 0 mantém o tamanho original.",

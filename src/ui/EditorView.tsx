@@ -91,7 +91,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   useEffect(() => {
     if (!canvasRef.current) return
     try {
-      rendererRef.current = new Renderer(canvasRef.current)
+      rendererRef.current = new Renderer(canvasRef.current, { p3: window.matchMedia?.('(color-gamut: p3)').matches })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
