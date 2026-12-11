@@ -119,6 +119,15 @@ export const HINTS: Record<string, string> = {
   "editar fotos automaticamente": "Edita as fotos do lote com a correção automática e o estilo escolhido.",
   "desfazer este lote": "Volta as fotos para como estavam antes da última edição automática.",
   "fechar": "Fecha este painel.",
+  "cor lisa": "Troca o fundo atrás da pessoa por uma cor lisa.",
+  "estúdio": "Troca o fundo por um degradê de estúdio: centro claro e bordas mais escuras.",
+  "imagem": "Troca o fundo por uma imagem sua (paisagem, textura, cenário).",
+  "cor do fundo": "Escolhe a cor do novo fundo.",
+  "cor do centro": "Cor do centro do fundo de estúdio, atrás da pessoa.",
+  "cor das bordas": "Cor das bordas do fundo de estúdio.",
+  "trocar imagem de fundo": "Escolhe outra imagem para o fundo. Ela fica guardada no catálogo para usar de novo.",
+  "imagem de fundo": "Escolhe a imagem que vai atrás da pessoa.",
+  "troca de fundo": "Inclui a troca de fundo (tipo, cores e imagem) ao copiar ou sincronizar.",
   "preset": "Escolha um preset salvo no editor para aplicar no lote.",
   "aplicar em fotos": "Aplica o preset escolhido em todas as fotos do lote.",
   "exportar para uma pasta": "Salva as fotos editadas direto numa pasta do computador.",
@@ -165,6 +174,8 @@ export const SLIDER_HINTS: Record<string, string> = {
   "intensidade do estilo": "Quanto do seu estilo entra. A correção de luz e cor de cada foto entra sempre.",
   "tamanho do pincel": "Tamanho do círculo de correção, em % da largura da foto.",
   "tamanho": "Tamanho do círculo, em % da largura da foto.",
+  "desfocar imagem de fundo": "Desfoca a imagem de fundo, como se estivesse longe da lente. Ajuda a parecer natural.",
+  "borda do recorte": "Encolhe (negativo) ou expande (positivo) o recorte da pessoa, para acertar cabelo e ombros.",
   "suavidade da borda": "Deixa a borda mais dura (0) ou mais suave (100), para a correção não aparecer.",
   "suavidade": "Deixa a borda do ajuste mais dura (0) ou mais suave (100).",
   "qualidade": "Qualidade da compressão. 90 é um bom equilíbrio entre qualidade e tamanho.",
@@ -209,6 +220,7 @@ export function hintFor(el: Element): string | undefined {
     return s ? `${s} Clique duplo volta ao padrão.` : 'Arraste para ajustar. Clique duplo volta ao padrão.'
   }
   if (el.closest('[aria-label="Fila de processamento"]') && LOTE_HINTS[key]) return LOTE_HINTS[key]
+  if (el.closest('[aria-label="Tipo de fundo"]') && key === 'original') return 'Mantém o fundo original da foto.'
   if (el.closest('.cell')) return 'Clique para selecionar, Ctrl+clique para várias. Enter abre no editor; P escolhe, X rejeita, 1 a 5 dá estrelas.'
   if (el.closest('.strip')) return 'Clique para abrir esta foto. Ctrl+clique seleciona várias para sincronizar ajustes.'
   if (el.closest('.list') && el.closest('aside')?.getAttribute('aria-label')?.startsWith('Histórico')) return 'Volta a foto para este passo do histórico.'

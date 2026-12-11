@@ -1,6 +1,6 @@
 [package]
 name = "lys-edit"
-version = "0.10.0"
+version = "0.11.0"
 description = "LYS EDIT — app desktop"
 edition = "2024"
 

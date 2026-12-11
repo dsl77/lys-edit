@@ -55,6 +55,19 @@ export async function getOriginal(id: string): Promise<Blob | undefined> {
 }
 export const getThumbnail = (id: string) => get<Blob>(thumbKey(id), store)
 
+/** Imagens de fundo para a troca de fundo, guardadas no catálogo (uma vez cada). */
+const bgKey = (id: string) => `fundo:${id}`
+
+export async function saveBackground(file: Blob): Promise<string> {
+  const buf = await file.arrayBuffer()
+  const hash = await crypto.subtle.digest('SHA-256', buf)
+  const id = [...new Uint8Array(hash).slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  if (!(await get(bgKey(id), store))) await set(bgKey(id), file, store)
+  return id
+}
+
+export const getBackground = (id: string) => get<Blob>(bgKey(id), store)
+
 export async function removeAssets(ids: string[]) {
   await delMany(ids.flatMap((id) => [blobKey(id), thumbKey(id)]), store)
 }

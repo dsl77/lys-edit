@@ -39,6 +39,14 @@ export interface Adjustments {
   // Efeitos
   vignette: number // -100..100
   bgBlur: number // 0..100, desfoque de fundo (recorte de pessoa)
+  /** Troca de fundo pelo recorte de pessoa: cor lisa, fundo de estúdio (degradê) ou imagem. */
+  bgMode: 'none' | 'cor' | 'estudio' | 'imagem'
+  bgColor: string // #rrggbb; no estúdio, a cor do centro
+  bgColor2: string // estúdio: cor das bordas
+  /** Imagem de fundo guardada no catálogo. */
+  bgImage?: string
+  bgImageBlur: number // 0..100
+  bgEdge: number // -100..100: encolhe (negativo) ou expande (positivo) o recorte
   /** Ajustes locais (até 4): gradiente, radial ou pincel, cada um com seus próprios ajustes. */
   locals: LocalAdjustment[]
   /** Remoção de manchas e objetos: pontos corrigidos com textura de outro lugar da foto. */

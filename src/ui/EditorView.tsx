@@ -1,4 +1,4 @@
-import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2 } from 'lucide-react'
+import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -6,7 +6,8 @@ import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/
 import { Renderer } from '../core/renderer'
 import { autoAdjust, faceLuma } from '../core/auto'
 import { mainFaces } from '../core/faces'
-import { loadExtras, loadIntoRenderer } from '../core/source'
+import { loadBackground, loadExtras, loadIntoRenderer } from '../core/source'
+import { saveBackground } from '../core/catalog'
 import { buildLocalMask } from '../core/localMask'
 import { LocalOverlay } from './LocalOverlay'
 import { LocalsSection } from './LocalsSection'
@@ -64,6 +65,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [showLocal, setShowLocal] = useState(false)
   const [cutting, setCutting] = useState(false)
   const personFor = useRef<string | undefined>(undefined)
+  const bgFileRef = useRef<HTMLInputElement>(null)
 
   const strip = useMemo(
     () => [...assets].filter((a) => !onlyPicks || a.flag === 'pick' || a.id === activeId).sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)),
@@ -107,7 +109,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     setError(undefined)
     const r = rendererRef.current
     if (!r) return
-    personFor.current = (asset.adjustments.bgBlur ?? 0) > 0 ? asset.id : undefined
+    personFor.current = (asset.adjustments.bgBlur ?? 0) > 0 || (asset.adjustments.bgMode ?? 'none') !== 'none' ? asset.id : undefined
     loadIntoRenderer(r, asset, PREVIEW_MAX, () => alive)
       .then(() => {
         if (alive) setReady(true)
@@ -145,7 +147,27 @@ export function EditorView({ api }: { api: CatalogApi }) {
   }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, scopeKind, mode])
 
   // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
-  const wantsPerson = (adj?.bgBlur ?? 0) > 0
+  const wantsPerson = (adj?.bgBlur ?? 0) > 0 || (adj?.bgMode ?? 'none') !== 'none'
+  // Imagem da troca de fundo: carrega quando muda (decodifica uma vez só).
+  const bgImageId = adj?.bgMode === 'imagem' ? adj.bgImage : undefined
+  useEffect(() => {
+    const r = rendererRef.current
+    if (!ready || !r) return
+    let alive = true
+    loadBackground(r, bgImageId, () => alive).then(() => alive && setMaskTick((t) => t + 1))
+    return () => {
+      alive = false
+    }
+  }, [ready, bgImageId])
+  const pickBackground = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const id = await saveBackground(file)
+      change('Fundo: imagem', { bgMode: 'imagem', bgImage: id })
+    } catch {
+      notify('Não foi possível ler essa imagem.')
+    }
+  }
   useEffect(() => {
     const r = rendererRef.current
     if (!ready || !r || !asset || !wantsPerson || personFor.current === asset.id) return
@@ -549,6 +571,53 @@ export function EditorView({ api }: { api: CatalogApi }) {
               <Slider label="Vinheta" value={adj.vignette} min={-100} max={100} onChange={(v) => change('Vinheta', { vignette: v })} />
               <Slider label={cutting ? 'Desfocar fundo (recortando…)' : 'Desfocar fundo'} value={adj.bgBlur} min={0} max={100} onChange={(v) => change('Desfocar fundo', { bgBlur: v })} />
               <div className="quiet">A IA recorta a pessoa do fundo na hora. Funciona melhor em retratos; confira as bordas em Máscaras (M).</div>
+            </details>
+            <div className="divider" />
+            <details className="section" open={adj.bgMode !== 'none' || undefined}>
+              <summary>
+                <h2>
+                  <ImageIcon size={16} /> Trocar fundo
+                </h2>
+              </summary>
+              <div className="row" style={{ gap: 6 }} role="radiogroup" aria-label="Tipo de fundo">
+                {(
+                  [
+                    ['none', 'Original'],
+                    ['cor', 'Cor lisa'],
+                    ['estudio', 'Estúdio'],
+                    ['imagem', 'Imagem'],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button key={m} className="chip" role="radio" aria-checked={adj.bgMode === m} aria-pressed={adj.bgMode === m} onClick={() => (m === 'imagem' && !adj.bgImage ? bgFileRef.current?.click() : change('Fundo: tipo', { bgMode: m }))}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <input ref={bgFileRef} type="file" accept="image/*" hidden aria-label="Imagem de fundo" onChange={(e) => { pickBackground(e.target.files?.[0]); e.target.value = '' }} />
+              {(adj.bgMode === 'cor' || adj.bgMode === 'estudio') && (
+                <div className="row" style={{ gap: 14 }}>
+                  <label className="row quiet color-field">
+                    <input type="color" value={adj.bgColor} onChange={(e) => change('Fundo: cor', { bgColor: e.target.value })} />
+                    {adj.bgMode === 'estudio' ? 'Cor do centro' : 'Cor do fundo'}
+                  </label>
+                  {adj.bgMode === 'estudio' && (
+                    <label className="row quiet color-field">
+                      <input type="color" value={adj.bgColor2} onChange={(e) => change('Fundo: cor das bordas', { bgColor2: e.target.value })} />
+                      Cor das bordas
+                    </label>
+                  )}
+                </div>
+              )}
+              {adj.bgMode === 'imagem' && (
+                <>
+                  <button className="btn small" onClick={() => bgFileRef.current?.click()}>
+                    <ImageIcon size={14} /> Trocar imagem de fundo
+                  </button>
+                  <Slider label="Desfocar imagem de fundo" value={adj.bgImageBlur} min={0} max={100} defaultValue={15} onChange={(v) => change('Fundo: desfoque', { bgImageBlur: v })} />
+                </>
+              )}
+              {adj.bgMode !== 'none' && <Slider label={cutting ? 'Borda do recorte (recortando…)' : 'Borda do recorte'} value={adj.bgEdge} min={-100} max={100} onChange={(v) => change('Fundo: borda', { bgEdge: v })} />}
+              <div className="quiet">O novo fundo recebe os mesmos ajustes de luz e cor da foto. Confira os fios de cabelo em Máscaras (M).</div>
             </details>
           </>
         )}

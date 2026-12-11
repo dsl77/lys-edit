@@ -77,6 +77,10 @@ uniform float u_eyes, u_teeth;
 uniform sampler2D u_extra; // R olheiras, G pessoa (1) x fundo (0)
 uniform int u_hasExtra;
 uniform float u_undereye, u_blemish, u_bgBlur, u_maxLod;
+uniform int u_bgMode; // 0 nenhum, 1 cor, 2 estúdio, 3 imagem
+uniform vec3 u_bgC1, u_bgC2;
+uniform sampler2D u_bg;
+uniform float u_bgAspect, u_photoAspect, u_bgImgBlur, u_bgEdge;
 uniform sampler2D u_local; // um canal por ajuste local
 uniform int u_nLocal;
 uniform vec4 u_lExp, u_lCon, u_lTemp, u_lTint, u_lSat, u_lSharp;
@@ -149,6 +153,22 @@ void main() {
       acc += textureLod(u_img, v_uv + vec2(cos(a), sin(a)) * rad, lod).rgb;
     }
     src = mix(acc / 9.0, src, smoothstep(0.15, 0.85, person));
+  }
+  // Troca de fundo: o novo fundo entra antes dos ajustes, para receber a mesma luz e cor da foto.
+  if (u_bgMode > 0 && person < 0.999) {
+    vec3 bg;
+    if (u_bgMode == 1) bg = u_bgC1;
+    else if (u_bgMode == 2) {
+      vec2 d = (v_uv - vec2(0.5, 0.4)) * vec2(u_photoAspect, 1.0);
+      bg = mix(u_bgC1, u_bgC2, smoothstep(0.05, 0.95, length(d) / max(1.0, u_photoAspect) * 1.3));
+    } else {
+      vec2 uv = v_uv - 0.5;
+      float ra = u_photoAspect / u_bgAspect;
+      if (ra > 1.0) uv.y /= ra; else uv.x *= ra;
+      bg = textureLod(u_bg, uv + 0.5, u_bgImgBlur * 6.0).rgb;
+    }
+    float c = 0.5 - u_bgEdge * 0.35;
+    src = mix(bg, src, smoothstep(c - 0.18, c + 0.18, person));
   }
   // Pesos dos ajustes locais neste pixel, já combinados.
   vec4 lw = u_nLocal > 0 ? texture(u_local, v_uv) : vec4(0.0);
@@ -284,7 +304,7 @@ void main() {
     p = mix(p, vec3(0.2, 0.8, 1.0), face.g * 0.6);
     p = mix(p, vec3(1.0, 0.85, 0.2), face.b * 0.6);
     p = mix(p, vec3(0.7, 0.4, 1.0), extra.r * 0.6);
-    p = mix(p, p * 0.35, (1.0 - person) * step(0.001, u_bgBlur));
+    p = mix(p, p * 0.35, (1.0 - person) * max(step(0.001, u_bgBlur), step(0.5, float(u_bgMode))));
   } else if (u_showMask == 2) {
     // Máscara dos ajustes locais em vermelho, como um papel vegetal sobre a foto.
     p = mix(p, vec3(1.0, 0.3, 0.2), max(max(lw.r, lw.g), max(lw.b, lw.a)) * 0.55);
@@ -306,6 +326,12 @@ export interface RenderOptions {
   clip?: boolean
 }
 
+function hexToRgb(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
+  const v = m ? parseInt(m[1], 16) : 0x808080
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]
+}
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
   private gl: WebGL2RenderingContext
@@ -321,6 +347,10 @@ export class Renderer {
   private healFbo: WebGLFramebuffer | null = null
   private healKey = ''
   private healUniforms = new Map<string, WebGLUniformLocation | null>()
+  private bgTex: WebGLTexture | null = null
+  private bgAspect = 1
+  /** Imagem de fundo carregada agora (para não decodificar de novo). */
+  bgImageId: string | undefined
   private maxLod = 0
   private uniforms = new Map<string, WebGLUniformLocation | null>()
   width = 0
@@ -449,6 +479,35 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
+  /** Imagem da troca de fundo (com níveis reduzidos para o desfoque). */
+  setBgImage(img: ImageBitmap | undefined, id?: string) {
+    const gl = this.gl
+    if (this.bgTex) gl.deleteTexture(this.bgTex)
+    this.bgTex = null
+    this.bgImageId = undefined
+    if (!img) return
+    // Limita o tamanho: o fundo nunca precisa de mais resolução que a própria foto.
+    const max = Math.max(1024, Math.max(this.width, this.height))
+    const k = Math.min(1, max / Math.max(img.width, img.height))
+    let src: TexImageSource = img
+    if (k < 1) {
+      const c = new OffscreenCanvas(Math.round(img.width * k), Math.round(img.height * k))
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      src = c as unknown as TexImageSource
+    }
+    this.bgTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.bgTex)
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    this.bgAspect = img.width / img.height
+    this.bgImageId = id
   }
 
   get hasPersonMask() {
@@ -593,6 +652,17 @@ export class Renderer {
     gl.uniform4fv(this.u('u_lTint'), vec((l) => l.tint / 100))
     gl.uniform4fv(this.u('u_lSat'), vec((l) => l.saturation / 100))
     gl.uniform4fv(this.u('u_lSharp'), vec((l) => l.sharpen / 100))
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, this.bgTex)
+    gl.uniform1i(this.u('u_bg'), 4)
+    const mode = { none: 0, cor: 1, estudio: 2, imagem: 3 }[a.bgMode ?? 'none'] ?? 0
+    gl.uniform1i(this.u('u_bgMode'), this.extraTex && (mode !== 3 || this.bgTex) ? mode : 0)
+    gl.uniform3fv(this.u('u_bgC1'), hexToRgb(a.bgColor ?? '#e8e2d8'))
+    gl.uniform3fv(this.u('u_bgC2'), hexToRgb(a.bgColor2 ?? '#5f574e'))
+    gl.uniform1f(this.u('u_bgAspect'), this.bgAspect)
+    gl.uniform1f(this.u('u_photoAspect'), this.width / this.height)
+    gl.uniform1f(this.u('u_bgImgBlur'), (a.bgImageBlur ?? 0) / 100)
+    gl.uniform1f(this.u('u_bgEdge'), (a.bgEdge ?? 0) / 100)
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform2f(this.u('u_texel'), 1 / this.width, 1 / this.height)
     const f = (n: string, v: number) => gl.uniform1f(this.u(n), v)
@@ -665,6 +735,7 @@ export class Renderer {
     if (this.faceTex) gl.deleteTexture(this.faceTex)
     if (this.extraTex) gl.deleteTexture(this.extraTex)
     if (this.localTex) gl.deleteTexture(this.localTex)
+    if (this.bgTex) gl.deleteTexture(this.bgTex)
     this.clearHeal()
     if (this.healProgram) gl.deleteProgram(this.healProgram)
     gl.deleteProgram(this.program)

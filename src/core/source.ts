@@ -1,4 +1,4 @@
-import { getOriginal, getThumbnail } from './catalog'
+import { getBackground, getOriginal, getThumbnail } from './catalog'
 import { buildExtraMask, buildFaceMask } from './faceMask'
 import { personMask } from './faces'
 import { buildLocalMask } from './localMask'
@@ -45,9 +45,25 @@ export async function viewableBlob(asset: AssetMeta, maxSide = 2560): Promise<Bl
  */
 export async function loadExtras(r: Renderer, asset: AssetMeta, isCurrent: () => boolean = () => true, withPerson = false) {
   let person
-  if (withPerson || (asset.adjustments.bgBlur ?? 0) > 0) {
+  const adj = asset.adjustments
+  await loadBackground(r, adj.bgMode === 'imagem' ? adj.bgImage : undefined, isCurrent)
+  if (withPerson || (adj.bgBlur ?? 0) > 0 || (adj.bgMode ?? 'none') !== 'none') {
     const thumb = await getThumbnail(asset.id)
     if (thumb) person = await personMask(asset.id, thumb)
   }
   if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height))
+}
+
+/** Imagem de fundo da troca de fundo (só decodifica quando muda). */
+export async function loadBackground(r: Renderer, id: string | undefined, isCurrent: () => boolean = () => true) {
+  if (!id) {
+    r.setBgImage(undefined)
+    return
+  }
+  if (r.bgImageId === id) return
+  const blob = await getBackground(id)
+  if (!blob || !isCurrent()) return
+  const bmp = await createImageBitmap(blob)
+  if (isCurrent()) r.setBgImage(bmp, id)
+  bmp.close()
 }

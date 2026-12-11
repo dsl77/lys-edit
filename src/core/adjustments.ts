@@ -28,6 +28,11 @@ export function defaultAdjustments(): Adjustments {
     blemish: 0,
     vignette: 0,
     bgBlur: 0,
+    bgMode: 'none',
+    bgColor: '#e8e2d8',
+    bgColor2: '#5f574e',
+    bgImageBlur: 15,
+    bgEdge: 0,
     locals: [],
     spots: [],
   }
@@ -65,6 +70,7 @@ export const ADJUSTMENT_GROUPS = {
   separacao: ['splitShadowHue', 'splitShadowSat', 'splitHighlightHue', 'splitHighlightSat', 'splitBalance'],
   retrato: ['skinSmooth', 'eyes', 'teeth', 'undereye', 'blemish'],
   efeitos: ['vignette', 'bgBlur'],
+  fundo: ['bgMode', 'bgColor', 'bgColor2', 'bgImage', 'bgImageBlur', 'bgEdge'],
   locais: ['locals'],
   manchas: ['spots'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
@@ -81,6 +87,7 @@ export const GROUP_LABELS: Record<AdjustmentGroup, string> = {
   efeitos: 'Efeitos',
   locais: 'Ajustes locais',
   manchas: 'Manchas',
+  fundo: 'Troca de fundo',
 }
 
 /** Extrai apenas os campos dos grupos escolhidos. */
