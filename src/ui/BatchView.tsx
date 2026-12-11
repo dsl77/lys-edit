@@ -5,6 +5,7 @@ import { applyPartial } from '../core/adjustments'
 import { canWriteToFolder, DEFAULT_EXPORT, ExportJob, folderSink, formatDuration, zipSink, type ExportSettings, type JobState } from '../core/exporter'
 import { pushHistory } from '../core/history'
 import { useThumb } from './useThumb'
+import { AutoEditSection } from './AutoEditSection'
 import { desktopFolderSink, isDesktop } from '../core/desktop'
 
 function MosaicItem({ id }: { id: string }) {
@@ -118,6 +119,9 @@ export function BatchView({ api }: { api: CatalogApi }) {
           )}
         </div>
         <div className="muted">{targets.length} fotos neste lote.</div>
+
+        <div className="divider" />
+        <AutoEditSection api={api} targets={targets} />
 
         <div className="divider" />
         <h3>

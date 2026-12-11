@@ -283,3 +283,21 @@ input[type=range]:disabled { cursor: default; }
 .locals-list button { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-align: left; background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; cursor: pointer; color: var(--muted); }
 .locals-list button[aria-pressed='true'] { border-color: rgba(143,216,247,0.45); background: var(--accent-soft); color: var(--text); }
 .locals-list .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* Edição automática em lote */
+.auto-edit { display: flex; flex-direction: column; gap: 12px; }
+.style-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.style-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,0.03); color: var(--text); cursor: pointer; font: inherit; transition: background .15s, border-color .15s, box-shadow .15s; }
+.style-card:hover { background: rgba(255,255,255,0.06); }
+.style-card strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.style-card[aria-checked='true'] { border-color: rgba(143,216,247,0.45); background: var(--accent-soft); box-shadow: 0 0 0 1px rgba(143,216,247,0.2) inset, 0 10px 30px -18px var(--accent-glow); }
+.style-card[aria-checked='true'] strong svg { color: var(--accent); }
+.style-card.add { border-style: dashed; color: var(--muted); }
+.style-card:disabled { opacity: .5; cursor: default; }
+.style-traits { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.icon-btn { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: 0; background: transparent; color: var(--quiet); cursor: pointer; flex: 0 0 auto; }
+.icon-btn:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+.learn-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--line-2); background: rgba(0,0,0,0.18); }
+.auto-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.auto-opts label.row { gap: 8px; cursor: pointer; }
+.col { display: flex; flex-direction: column; }
