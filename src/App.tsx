@@ -1,7 +1,9 @@
 import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal } from 'lucide-react'
 import { Logo } from './ui/Logo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { findMissing, loadAssets, loadPresets, saveAssets, savePresets } from './core/catalog'
+import { findMissing, importFiles, loadAssets, loadPresets, mergeImported, saveAssets, savePresets } from './core/catalog'
+import { isDesktop, onWatchEvents, scanPaths, watchFolders } from './core/desktop'
+import { loadIngest, newInWatch, saveIngest, type IngestSettings } from './core/ingest'
 import type { AssetMeta, Preset } from './core/types'
 import { BatchView } from './ui/BatchView'
 import { CullingView } from './ui/CullingView'
@@ -34,6 +36,8 @@ export interface CatalogApi {
   go: (w: Workspace) => void
   /** Desktop: fotos cujo arquivo não está mais na pasta. */
   missing: Set<string>
+  ingest: IngestSettings
+  setIngest: (s: IngestSettings) => void
 }
 
 export default function App() {
@@ -48,6 +52,16 @@ export default function App() {
   const [reduceTransparency, setReduceTransparency] = useState(() => localStorage.getItem('lys:reduzir') === '1')
   const toastTimer = useRef<number>(undefined)
   const [missing, setMissing] = useState<Set<string>>(new Set())
+  const [ingest, setIngestState] = useState<IngestSettings>(loadIngest)
+  const setIngest = useCallback((s: IngestSettings) => {
+    setIngestState(s)
+    saveIngest(s)
+  }, [])
+  const assetsRef = useRef(assets)
+  assetsRef.current = assets
+  const ingestRef = useRef(ingest)
+  ingestRef.current = ingest
+  const ignoredRef = useRef(new Set<string>())
 
   useEffect(() => {
     Promise.all([loadAssets(), loadPresets()]).then(([a, p]) => {
@@ -59,14 +73,43 @@ export default function App() {
     })
   }, [])
 
-  // Desktop: confere se as fotos ainda estão nas pastas (ao abrir e a cada minuto).
+  // Desktop: pastas observadas. O sistema operacional avisa quando surge um arquivo;
+  // só então o LYS lê a foto. Nada roda enquanto as pastas estão paradas.
+  const watchKey = ingest.watch.join('|')
+  useEffect(() => {
+    if (!loaded || !isDesktop()) return
+    let off: (() => void) | undefined
+    let dead = false
+    const take = async (paths: string[]) => {
+      const entries = newInWatch(await scanPaths(paths), assetsRef.current, ignoredRef.current)
+      if (!entries.length) return
+      let skipped: { path?: string }[] = []
+      const next = await importFiles(entries.map((entry) => ({ entry })), assetsRef.current, (p) => (skipped = p.skipped), ingestRef.current)
+      for (const sk of skipped) if (sk.path) ignoredRef.current.add(sk.path)
+      const added = next.length - assetsRef.current.length
+      setAssetsState((prev) => mergeImported(prev, next))
+      if (added > 0) notify(`${added} ${added === 1 ? 'foto nova chegou' : 'fotos novas chegaram'} da pasta observada.`)
+    }
+    const watch = ingest.watch
+    watchFolders(watch).catch(() => {})
+    if (watch.length) take(watch) // o que chegou com o app fechado
+    onWatchEvents(take, () => take(ingestRef.current.watch)).then((f) => (dead ? f() : (off = f)))
+    return () => {
+      dead = true
+      off?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, watchKey])
+
+  // Desktop: confere se as fotos ainda estão nas pastas.
   const pathKey = assets.map((a) => a.path ?? '').join('|')
   useEffect(() => {
     if (!loaded) return
-    const check = () => findMissing(assets).then(setMissing).catch(() => {})
+    // Sem timer: confere ao abrir e quando a janela volta ao foco (ex.: depois de plugar o HD).
+    const check = () => findMissing(assetsRef.current).then(setMissing).catch(() => {})
     check()
-    const t = window.setInterval(check, 60000)
-    return () => window.clearInterval(t)
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, pathKey])
 
@@ -115,8 +158,10 @@ export default function App() {
       mode,
       go: setWorkspace,
       missing,
+      ingest,
+      setIngest,
     }),
-    [assets, update, updateMany, activeId, selection, presets, setPresets, notify, mode, missing],
+    [assets, update, updateMany, activeId, selection, presets, setPresets, notify, mode, missing, ingest, setIngest],
   )
 
   const picked = assets.filter((a) => a.flag === 'pick').length

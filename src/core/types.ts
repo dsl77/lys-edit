@@ -85,6 +85,10 @@ export interface AssetMeta {
   sha256: string
   /** Desktop: caminho do original na pasta do usuário (o catálogo não guarda cópia). */
   path?: string
+  /** Desktop: de onde a foto veio quando foi copiada na importação (cartão, pasta observada). */
+  sourcePath?: string
+  /** Desktop: cópia de segurança conferida. */
+  backupPath?: string
   /** Presente quando o original é um arquivo RAW (revelado pelo núcleo Rust). */
   raw?: CameraInfo
   rating: number // 0..5

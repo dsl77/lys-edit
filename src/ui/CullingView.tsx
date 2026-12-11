@@ -1,8 +1,10 @@
-import { Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
+import { Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
 import { analyzeMissingFaces, regroup } from '../core/catalog'
+import { pickFolders, scanPaths } from '../core/desktop'
+import { matchMoved } from '../core/ingest'
 import { viewableBlob } from '../core/source'
 import { groupSizes, suggestFlag } from '../core/suggest'
 import type { AssetMeta, Flag } from '../core/types'
@@ -178,6 +180,16 @@ export function CullingView({ api }: { api: CatalogApi }) {
     notify(found ? `Rostos analisados em ${found} de ${n} fotos.` : 'A IA de rostos não pôde rodar neste aparelho.')
   }
 
+  const relink = async () => {
+    const dirs = await pickFolders()
+    if (!dirs.length) return
+    const lost = assets.filter((a) => api.missing.has(a.id))
+    const found = matchMoved(lost, await scanPaths(dirs))
+    for (const [id, path] of found) update(id, (a) => ({ ...a, path }))
+    const rest = lost.length - found.size
+    notify(found.size ? `${found.size} ${found.size === 1 ? 'foto reconectada' : 'fotos reconectadas'}.${rest ? ` ${rest} ainda fora do lugar.` : ''}` : 'Nenhuma das fotos foi encontrada nessa pasta.')
+  }
+
   const active = assets.find((a) => a.id === activeId) ?? visible[0]
   const activeIndex = visible.findIndex((a) => a.id === active?.id)
 
@@ -295,6 +307,11 @@ export function CullingView({ api }: { api: CatalogApi }) {
           {undoFlags && (
             <button className="btn" onClick={revertSuggestions}>
               Desfazer sugestões
+            </button>
+          )}
+          {api.missing.size > 0 && (
+            <button className="btn warn" onClick={relink} title="Procura as fotos movidas numa pasta, pelo nome e tamanho">
+              <Link2 size={16} /> Reconectar {api.missing.size} {api.missing.size === 1 ? 'foto' : 'fotos'}
             </button>
           )}
           {missingFaces > 0 && (

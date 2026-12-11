@@ -1,7 +1,8 @@
 import { createStore, del, delMany, get, set, setMany } from 'idb-keyval'
 import { defaultAdjustments } from './adjustments'
 import { analyze, applyFaces, groupBursts } from './analysis'
-import { readPhoto, type FileEntry } from './desktop'
+import { copyVerified, readPhoto, type FileEntry } from './desktop'
+import { subfolderFor, type IngestSettings } from './ingest'
 import { detectFaces } from './faces'
 import { exifDate, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview } from './raw'
 import type { AssetMeta, CameraInfo, Preset } from './types'
@@ -87,7 +88,7 @@ async function scaled(bitmap: ImageBitmap, maxSide: number, type: string, qualit
 export interface ImportProgress {
   total: number
   done: number
-  skipped: { name: string; reason: string }[]
+  skipped: { name: string; reason: string; path?: string }[]
   current?: string
 }
 
@@ -100,23 +101,40 @@ export type ImportItem = File | { entry: FileEntry }
 
 const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif', bmp: 'image/bmp' }
 
-export async function importFiles(
+// Uma importação por vez (a do usuário e a das pastas observadas não disputam o disco).
+let queue: Promise<unknown> = Promise.resolve()
+
+export function importFiles(
   items: ImportItem[],
   existing: AssetMeta[],
   onProgress: (p: ImportProgress) => void,
+  ingest?: IngestSettings,
+): Promise<AssetMeta[]> {
+  const run = queue.then(() => importNow(items, existing, onProgress, ingest))
+  queue = run.catch(() => {})
+  return run
+}
+
+async function importNow(
+  items: ImportItem[],
+  existing: AssetMeta[],
+  onProgress: (p: ImportProgress) => void,
+  ingest?: IngestSettings,
 ): Promise<AssetMeta[]> {
   const progress: ImportProgress = { total: items.length, done: 0, skipped: [] }
-  const knownPaths = new Set(existing.map((a) => a.path).filter(Boolean))
+  const knownPaths = new Set(existing.flatMap((a) => [a.path, a.sourcePath]).filter(Boolean))
   const known = new Set(existing.map((a) => a.sha256))
   const added: AssetMeta[] = []
   for (const item of items) {
-    const path = item instanceof File ? undefined : item.entry.path
+    const source = item instanceof File ? undefined : item.entry.path
+    let path = source
+    let backupPath: string | undefined
     const name = item instanceof File ? item.name : item.entry.name
     progress.current = name
     onProgress({ ...progress })
     try {
       if (path && knownPaths.has(path)) {
-        progress.skipped.push({ name, reason: 'já está no catálogo' })
+        progress.skipped.push({ name, reason: 'já está no catálogo', path: source })
         continue
       }
       let file: File
@@ -127,12 +145,12 @@ export async function importFiles(
       }
       const isRaw = isRawName(file.name)
       if (!isRaw && !SUPPORTED_TYPES.includes(file.type)) {
-        progress.skipped.push({ name: file.name, reason: 'formato não suportado' })
+        progress.skipped.push({ name: file.name, reason: 'formato não suportado', path: source })
         continue
       }
       const hash = await sha256(file)
       if (known.has(hash)) {
-        progress.skipped.push({ name: file.name, reason: 'já está no catálogo' })
+        progress.skipped.push({ name: file.name, reason: 'já está no catálogo', path: source })
         continue
       }
       let raw: CameraInfo | undefined
@@ -163,6 +181,13 @@ export async function importFiles(
       // IA de rostos na máquina: piscadas, foco no rosto e contornos para o retoque.
       const faces = await detectFaces(bitmap)
       const analysis = applyFaces(analyze(sample.ctx.getImageData(0, 0, sample.w, sample.h)), faces)
+      // Ingestão: cópia conferida (SHA-256) para a pasta de trabalho e para o backup.
+      // Se qualquer cópia falhar, a foto não entra no catálogo e o cartão continua intacto.
+      if (source && ingest?.copyTo) {
+        const sub = subfolderFor(ingest.subfolder, capturedAt, ingest.shoot)
+        path = await copyVerified(source, ingest.copyTo, sub, hash)
+        if (ingest.backupTo) backupPath = await copyVerified(source, ingest.backupTo, sub, hash)
+      }
       const id = newId()
       if (path) {
         // Desktop: o original fica onde está; o catálogo guarda só o caminho e a miniatura.
@@ -185,6 +210,8 @@ export async function importFiles(
         importedAt: Date.now(),
         sha256: hash,
         path,
+        sourcePath: path !== source ? source : undefined,
+        backupPath,
         raw,
         rating: 0,
         flag: 'none',
@@ -202,7 +229,7 @@ export async function importFiles(
       }
       bitmap.close()
     } catch (err) {
-      progress.skipped.push({ name, reason: err instanceof Error ? err.message : String(err || 'erro ao ler') })
+      progress.skipped.push({ name, reason: err instanceof Error ? err.message : String(err || 'erro ao ler'), path: source })
     } finally {
       progress.done++
       onProgress({ ...progress })
@@ -262,4 +289,11 @@ export async function findMissing(assets: AssetMeta[]): Promise<Set<string>> {
   const { pathsExist } = await import('./desktop')
   const ok = await pathsExist(withPath.map((a) => a.path!))
   return new Set(withPath.filter((_, i) => !ok[i]).map((a) => a.id))
+}
+
+/** Junta fotos recém-importadas ao estado atual sem perder edições feitas durante a importação. */
+export function mergeImported(prev: AssetMeta[], next: AssetMeta[]): AssetMeta[] {
+  const ids = new Set(prev.map((a) => a.id))
+  const added = next.filter((a) => !ids.has(a.id))
+  return added.length ? regroup([...prev, ...added]) : prev
 }

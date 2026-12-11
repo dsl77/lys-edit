@@ -89,9 +89,13 @@ export function EditorView({ api }: { api: CatalogApi }) {
       const t0 = performance.now()
       r.render(before ? defaultAdjustments() : adj, { showMask })
       setRenderMs(performance.now() - t0)
-      setHist(r.histogram(8))
     })
-    return () => cancelAnimationFrame(id)
+    // O histograma lê a imagem de volta da GPU: só depois que o controle para de mexer.
+    const h = window.setTimeout(() => setHist(r.histogram(8)), 160)
+    return () => {
+      cancelAnimationFrame(id)
+      window.clearTimeout(h)
+    }
   }, [ready, adj, before, showMask])
 
   const change = useCallback(

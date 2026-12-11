@@ -263,3 +263,7 @@ input[type=range]:disabled { cursor: default; }
 .mosaic div { aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #1b1d23; border: 1px solid var(--line); }
 .mosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mosaic .more { display: grid; place-items: center; color: var(--muted); font-weight: 600; }
+.folder-row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.folder-row > span:first-child { color: var(--muted); white-space: nowrap; }
+.folder-row code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,0.25); border: 1px solid var(--line); color: var(--text); }
+.folder-row .quiet { flex: 1; }

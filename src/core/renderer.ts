@@ -357,9 +357,14 @@ export class Renderer {
   }
 
   /** Histograma RGB + luminância (256 posições) da última renderização, por amostragem. */
+  private readBuf?: Uint8Array
+
   histogram(step = 4) {
     const gl = this.gl
-    const px = new Uint8Array(this.width * this.height * 4)
+    // Reaproveita o mesmo buffer: sem alocar dezenas de MB a cada atualização.
+    const need = this.width * this.height * 4
+    if (!this.readBuf || this.readBuf.length !== need) this.readBuf = new Uint8Array(need)
+    const px = this.readBuf
     gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, px)
     const r = new Uint32Array(256)
     const g = new Uint32Array(256)

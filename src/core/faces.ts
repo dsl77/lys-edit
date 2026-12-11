@@ -12,7 +12,19 @@ const pending = new Map<number, { resolve: (v: FaceInfo[]) => void; reject: (e: 
 let disabled = false
 let failures = 0
 
+// A IA ocupa ~60 MB de memória: o worker é desligado depois de 45 s sem uso e religa sozinho.
+let idle: ReturnType<typeof setTimeout> | undefined
+function sleepLater() {
+  clearTimeout(idle)
+  idle = setTimeout(() => {
+    if (pending.size) return sleepLater()
+    worker?.terminate()
+    worker = undefined
+  }, 45000)
+}
+
 function get(): Worker {
+  sleepLater()
   if (worker) return worker
   worker = new FacesWorker()
   worker.onmessage = (e) => {

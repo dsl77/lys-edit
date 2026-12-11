@@ -1,8 +1,9 @@
-import { Aperture, ArrowRight, FolderOpen, ImagePlus, Library, ShieldCheck, Trash2 } from 'lucide-react'
+import { Aperture, ArrowRight, FolderOpen, FolderPlus, HardDriveDownload, ImagePlus, Library, Radar, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
-import { clearCatalog, importFiles, SUPPORTED_TYPES, type ImportItem, type ImportProgress } from '../core/catalog'
-import { isDesktop, onDropPaths, pickFolders, pickPhotos, scanPaths } from '../core/desktop'
+import { clearCatalog, importFiles, mergeImported, SUPPORTED_TYPES, type ImportItem, type ImportProgress } from '../core/catalog'
+import { isDesktop, onDropPaths, pickFolder, pickFolders, pickPhotos, scanPaths } from '../core/desktop'
+import { subfolderFor } from '../core/ingest'
 import { RAW_EXTENSIONS } from '../core/raw'
 import { forgetThumbs } from './useThumb'
 
@@ -38,8 +39,9 @@ export function ImportView({ api }: { api: CatalogApi }) {
     setBusy(true)
     const before = api.assets.length
     try {
-      const next = await importFiles(files, api.assets, setProgress)
-      api.setAssets(next)
+      // A cópia para pasta de trabalho/backup só vale para caminhos do disco (desktop).
+      const next = await importFiles(files, api.assets, setProgress, desktop ? api.ingest : undefined)
+      api.setAssets((prev) => mergeImported(prev, next))
       const added = next.length - before
       if (!api.activeId && next[0]) api.setActiveId(next[0].id)
       api.notify(`${added} ${added === 1 ? 'foto importada' : 'fotos importadas'} e verificadas.`)
@@ -205,11 +207,105 @@ export function ImportView({ api }: { api: CatalogApi }) {
             </div>
           </>
         )}
+        {desktop && <IngestPanel api={api} />}
         <div className="spacer" />
         <button className="btn warn" disabled={!api.assets.length || busy} onClick={clearAll}>
           <Trash2 size={15} /> Esvaziar catálogo
         </button>
       </aside>
     </div>
+  )
+}
+
+const short = (p: string) => {
+  const parts = p.split(/[\\/]/).filter(Boolean)
+  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : p
+}
+
+/** Desktop: cópia conferida para pasta de trabalho e backup, e pastas observadas. */
+function IngestPanel({ api }: { api: CatalogApi }) {
+  const { ingest, setIngest } = api
+  const pick = async (key: 'copyTo' | 'backupTo') => {
+    const dir = await pickFolder(key === 'copyTo' ? 'Pasta de trabalho' : 'Pasta de backup')
+    if (dir) setIngest({ ...ingest, [key]: dir })
+  }
+  const example = subfolderFor(ingest.subfolder, Date.now(), ingest.shoot || 'Ensaio')
+  return (
+    <>
+      <div className="divider" />
+      <h3>
+        <HardDriveDownload size={13} /> Ao importar do cartão
+      </h3>
+      <div className="folder-row">
+        <span>Copiar para</span>
+        {ingest.copyTo ? (
+          <code title={ingest.copyTo}>{short(ingest.copyTo)}</code>
+        ) : (
+          <span className="quiet">não copiar (usar no lugar)</span>
+        )}
+        <button className="btn small" onClick={() => pick('copyTo')}>
+          Escolher
+        </button>
+        {ingest.copyTo && (
+          <button className="btn small" aria-label="Não copiar" onClick={() => setIngest({ ...ingest, copyTo: undefined, backupTo: undefined })}>
+            <X size={13} />
+          </button>
+        )}
+      </div>
+      {ingest.copyTo && (
+        <>
+          <div className="folder-row">
+            <span>Backup em</span>
+            {ingest.backupTo ? <code title={ingest.backupTo}>{short(ingest.backupTo)}</code> : <span className="quiet">sem backup</span>}
+            <button className="btn small" onClick={() => pick('backupTo')}>
+              Escolher
+            </button>
+            {ingest.backupTo && (
+              <button className="btn small" aria-label="Sem backup" onClick={() => setIngest({ ...ingest, backupTo: undefined })}>
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <label className="field">
+            <span className="quiet">Nome do ensaio</span>
+            <input type="text" value={ingest.shoot} placeholder="Ex.: Casamento Ana e Leo" onChange={(e) => setIngest({ ...ingest, shoot: e.target.value })} />
+          </label>
+          <label className="field">
+            <span className="quiet">Subpasta ({'{data}'}, {'{ensaio}'})</span>
+            <input type="text" value={ingest.subfolder} onChange={(e) => setIngest({ ...ingest, subfolder: e.target.value })} />
+          </label>
+          <div className="hint">
+            <ShieldCheck size={14} />
+            <span>
+              Cada cópia é conferida byte a byte (SHA-256). Se falhar, a foto não entra e o cartão fica intacto. Ex.: <b>{example || '(direto na pasta)'}</b>
+            </span>
+          </div>
+        </>
+      )}
+      <div className="divider" />
+      <h3>
+        <Radar size={13} /> Pastas observadas
+      </h3>
+      {ingest.watch.map((w) => (
+        <div key={w} className="folder-row">
+          <code title={w}>{short(w)}</code>
+          <button className="btn small" aria-label="Parar de observar" onClick={() => setIngest({ ...ingest, watch: ingest.watch.filter((x) => x !== w) })}>
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+      <button
+        className="btn small"
+        onClick={async () => {
+          const dir = await pickFolder('Pasta a observar')
+          if (dir && !ingest.watch.includes(dir)) setIngest({ ...ingest, watch: [...ingest.watch, dir] })
+        }}
+      >
+        <FolderPlus size={14} /> Observar uma pasta
+      </button>
+      <div className="quiet">
+        Fotos que chegarem nessas pastas (do software da câmera, por exemplo) entram sozinhas. O LYS usa os avisos do próprio sistema: não fica varrendo o disco.
+      </div>
+    </>
   )
 }

@@ -5,7 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use notify_debouncer_mini::{new_debouncer, notify::RecursiveMode, DebouncedEventBatch, DebouncedEventKind, Debouncer};
 use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::{AppHandle, Emitter, State};
 
 /// Formatos que o catálogo aceita ao varrer pastas (RAW e imagens comuns).
 const EXTENSIONS: &[&str] = &[
@@ -80,6 +85,109 @@ async fn read_photo(path: String) -> Result<Response, String> {
 #[tauri::command]
 async fn paths_exist(paths: Vec<String>) -> Vec<bool> {
   paths.iter().map(|p| Path::new(p).is_file()).collect()
+}
+
+#[derive(Serialize)]
+struct Copied {
+  path: String,
+  sha256: String,
+}
+
+fn sha256_file(p: &Path) -> Result<String, String> {
+  use sha2::{Digest, Sha256};
+  use std::io::Read;
+  let mut f = std::fs::File::open(p).map_err(|e| e.to_string())?;
+  let mut h = Sha256::new();
+  let mut buf = vec![0u8; 1 << 20];
+  loop {
+    let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+    if n == 0 {
+      break;
+    }
+    h.update(&buf[..n]);
+  }
+  Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Copia uma foto (do cartão, por exemplo) para `dir/subdir`, confere o SHA-256 da cópia
+/// contra o esperado e nunca sobrescreve: se já existir um arquivo igual, reaproveita.
+#[tauri::command]
+async fn copy_verified(src: String, dir: String, subdir: String, sha256: String) -> Result<Copied, String> {
+  let srcp = PathBuf::from(&src);
+  if !accepted(&srcp) {
+    return Err("formato não aceito".into());
+  }
+  let name = srcp.file_name().ok_or("nome inválido")?.to_owned();
+  let mut folder = PathBuf::from(&dir);
+  for part in subdir.split(['/', '\\']).filter(|p| !p.is_empty() && *p != "." && *p != "..") {
+    folder.push(part);
+  }
+  std::fs::create_dir_all(&folder).map_err(|e| format!("não foi possível criar {}: {e}", folder.display()))?;
+  let mut target = folder.join(&name);
+  let stem = target.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+  let ext = target.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+  let mut n = 2;
+  while target.exists() {
+    if sha256_file(&target)? == sha256 {
+      return Ok(Copied { path: target.to_string_lossy().into_owned(), sha256 });
+    }
+    target.set_file_name(format!("{stem}-{n}.{ext}"));
+    n += 1;
+  }
+  std::fs::copy(&srcp, &target).map_err(|e| format!("falha ao copiar para {}: {e}", folder.display()))?;
+  let got = sha256_file(&target)?;
+  if got != sha256 {
+    let _ = std::fs::remove_file(&target);
+    return Err(format!("a cópia em {} não confere com o original", folder.display()));
+  }
+  Ok(Copied { path: target.to_string_lossy().into_owned(), sha256: got })
+}
+
+/// Observador de pastas: usa os avisos do próprio sistema operacional (sem varrer o disco
+/// de tempos em tempos), então não gasta CPU nem disco enquanto nada muda.
+#[derive(Default)]
+struct Watcher(Mutex<Option<Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>>>);
+
+#[tauri::command]
+fn watch_folders(app: AppHandle, state: State<'_, Watcher>, paths: Vec<String>) -> Result<usize, String> {
+  let mut slot = state.0.lock().map_err(|e| e.to_string())?;
+  *slot = None; // derruba o observador anterior
+  let dirs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).filter(|p| p.is_dir()).collect();
+  if dirs.is_empty() {
+    return Ok(0);
+  }
+  // Espera 2 s sem mudanças no arquivo: a câmera/software pode ainda estar gravando.
+  let mut deb = new_debouncer(Duration::from_secs(2), move |res: notify_debouncer_mini::DebounceEventResult| {
+    let events = match res {
+      Ok(DebouncedEventBatch::Events(ev)) => ev,
+      // O sistema perdeu avisos (muitas mudanças de uma vez): pede uma única revisão das pastas.
+      Ok(DebouncedEventBatch::Rescan) => {
+        let _ = app.emit("lys://rever-pastas", ());
+        return;
+      }
+      _ => return,
+    };
+    let mut found: Vec<String> = events
+      .into_iter()
+      .filter(|e| e.kind == DebouncedEventKind::Any && e.path.is_file() && accepted(&e.path))
+      .filter(|e| !e.path.file_name().and_then(|n| n.to_str()).map(|n| n.starts_with('.')).unwrap_or(true))
+      .map(|e| e.path.to_string_lossy().into_owned())
+      .collect();
+    found.sort();
+    found.dedup();
+    if !found.is_empty() {
+      let _ = app.emit("lys://novas-fotos", found);
+    }
+  })
+  .map_err(|e| e.to_string())?;
+  let mut n = 0;
+  for d in &dirs {
+    if deb.watcher().watch(d, RecursiveMode::Recursive).is_ok() {
+      n += 1;
+    }
+  }
+  *slot = Some(deb);
+  Ok(n)
 }
 
 /// Grava um arquivo exportado numa pasta escolhida pelo usuário, sem sobrescrever originais.
@@ -159,7 +267,8 @@ async fn raw_develop(req: Request<'_>) -> Result<Response, String> {
 pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
-    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, scan_paths, read_photo, paths_exist, write_export])
+    .manage(Watcher::default())
+    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }
@@ -167,6 +276,28 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn copia_com_verificacao_sem_sobrescrever() {
+    let base = std::env::temp_dir().join(format!("lys-copy-{}", std::process::id()));
+    std::fs::create_dir_all(&base).unwrap();
+    let src = base.join("IMG_1.jpg");
+    std::fs::write(&src, b"foto").unwrap();
+    let sha = sha256_file(&src).unwrap();
+    let rt = tauri::async_runtime::block_on(async {
+      let a = copy_verified(src.to_string_lossy().into(), base.join("dest").to_string_lossy().into(), "2026-12-11/../ensaio".into(), sha.clone()).await.unwrap();
+      // mesma foto de novo: reaproveita, não duplica
+      let b = copy_verified(src.to_string_lossy().into(), base.join("dest").to_string_lossy().into(), "2026-12-11/../ensaio".into(), sha.clone()).await.unwrap();
+      // hash errado: recusa e não deixa lixo
+      let c = copy_verified(src.to_string_lossy().into(), base.join("dest2").to_string_lossy().into(), "".into(), "00".into()).await;
+      (a, b, c)
+    });
+    assert!(rt.0.path.ends_with("IMG_1.jpg") && rt.0.path.contains("2026-12-11") && rt.0.path.contains("ensaio"));
+    assert_eq!(rt.0.path, rt.1.path);
+    assert!(rt.2.is_err());
+    assert!(!base.join("dest2").join("IMG_1.jpg").exists());
+    std::fs::remove_dir_all(base).unwrap();
+  }
 
   #[test]
   fn decodifica_nomes_com_acento() {

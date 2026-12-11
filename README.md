@@ -1,6 +1,6 @@
 # LYS EDIT
 
-Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.4**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
+Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.5**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
 
 ## O que já funciona
 
@@ -15,6 +15,16 @@ Suíte profissional de seleção, edição e entrega de fotos. Esta é a **vers�
 ## Desktop: as fotos ficam nas suas pastas
 
 No app desktop, "Adicionar pastas" (ou arrastar pastas para a janela) não copia nada: o catálogo guarda o caminho, a miniatura e as edições. As subpastas entram juntas e arquivos ocultos são ignorados. Se uma foto for movida ou o HD for desconectado, ela aparece como "Arquivo fora do lugar". A exportação grava direto na pasta escolhida e nunca sobrescreve arquivos (cria nome-2, nome-3...).
+
+### Ingestão do cartão e pastas observadas
+
+- **Copiar para / Backup em:** ao importar do cartão, cada foto é copiada para a pasta de trabalho e para o backup, numa subpasta como `2026-12-11 Casamento Ana` (modelo com `{data}` e `{ensaio}`). Cada cópia é conferida por SHA-256; se falhar, a foto não entra e o cartão fica intacto. O catálogo aponta para a cópia de trabalho.
+- **Pastas observadas:** o que aparecer nelas (software da câmera, sincronização) entra sozinho. Usa os avisos do próprio sistema operacional (notify), sem varrer o disco.
+- **Reconectar:** fotos movidas são encontradas de novo pelo nome e tamanho numa pasta escolhida.
+
+### Leveza
+
+O LYS não cria arquivos temporários: exportações e cópias são gravadas direto no destino, e o catálogo guarda só miniaturas e edições. Nada fica rodando à toa: as pastas são observadas por eventos do sistema, a checagem de arquivos fora do lugar acontece ao abrir e quando a janela volta ao foco, a IA de rostos é desligada após 45 s sem uso, o cache de miniaturas na memória tem limite e o histograma só é recalculado quando o controle para de mexer.
 
 ## Como usar sem instalar nada
 
@@ -56,7 +66,6 @@ O núcleo (`src/core`) não depende de React, para poder ser trocado pelo núcle
 
 ## Próximas etapas
 
-1. Pastas observadas (importar sozinho o que chega no cartão), reconectar fotos movidas e backup duplo.
 2. Perfis de câmera e gerenciamento de cor completo (OpenColorIO), escopos.
 3. IA local, parte 2: retoque de pele em camadas (frequência separada), olheiras e imperfeições; recorte de fundo; reconhecimento de pessoas para separar fotos por convidado.
 4. Tethering Canon e Sony.

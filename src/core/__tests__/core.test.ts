@@ -6,6 +6,7 @@ import { canRedo, canUndo, pushHistory, redo, undo } from '../history'
 import { suggestFlag } from '../suggest'
 import type { AssetMeta, Issue } from '../types'
 import { autoAdjust, faceLuma } from '../auto'
+import { matchMoved, newInWatch, subfolderFor } from '../ingest'
 
 function image(w: number, h: number, fn: (x: number, y: number) => number): Pixels {
   const data = new Uint8ClampedArray(w * h * 4)
@@ -196,5 +197,36 @@ describe('ajuste automático', () => {
     const fl = faceLuma(img, [0.25, 0.25, 0.5, 0.5])!
     expect(fl).toBeGreaterThan(0.5)
     expect(autoAdjust(img, 0.05).exposure!).toBeGreaterThan(0.5)
+  })
+})
+
+describe('ingestão no desktop', () => {
+  it('monta a subpasta pela data da captura e pelo ensaio, sem sair da pasta escolhida', () => {
+    const t = new Date(2026, 11, 11, 15).getTime()
+    expect(subfolderFor('{data} {ensaio}', t, 'Casamento Ana')).toBe('2026-12-11 Casamento Ana')
+    expect(subfolderFor('{data} {ensaio}', t, '')).toBe('2026-12-11')
+    expect(subfolderFor('../{ensaio}/brutos', t, 'X: Y')).toBe('X Y/brutos')
+    expect(subfolderFor('', t, 'Z')).toBe('')
+  })
+  it('reconecta por nome e tamanho, só quando há um candidato', () => {
+    const lost = [
+      { id: '1', name: 'IMG_1.CR2', size: 10 },
+      { id: '2', name: 'IMG_2.CR2', size: 20 },
+      { id: '3', name: 'IMG_3.CR2', size: 30 },
+    ] as AssetMeta[]
+    const found = [
+      { path: '/novo/img_1.cr2', name: 'img_1.cr2', size: 10, modified: 0 },
+      { path: '/a/IMG_2.CR2', name: 'IMG_2.CR2', size: 20, modified: 0 },
+      { path: '/b/IMG_2.CR2', name: 'IMG_2.CR2', size: 20, modified: 0 },
+      { path: '/c/IMG_3.CR2', name: 'IMG_3.CR2', size: 31, modified: 0 },
+    ]
+    const m = matchMoved(lost, found)
+    expect([...m]).toEqual([['1', '/novo/img_1.cr2']])
+  })
+  it('pasta observada ignora o que já está no catálogo (original ou cópia) e o que foi recusado', () => {
+    const assets = [{ path: '/trabalho/a.jpg', sourcePath: '/cartao/a.jpg' }] as AssetMeta[]
+    const f = (p: string) => ({ path: p, name: p, size: 1, modified: 0 })
+    const r = newInWatch([f('/cartao/a.jpg'), f('/trabalho/a.jpg'), f('/cartao/b.jpg'), f('/cartao/ruim.jpg')], assets, new Set(['/cartao/ruim.jpg']))
+    expect(r.map((x) => x.path)).toEqual(['/cartao/b.jpg'])
   })
 })

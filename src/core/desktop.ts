@@ -78,3 +78,31 @@ export async function desktopFolderSink(): Promise<ExportSink | undefined> {
     async close() {},
   }
 }
+
+/** Copia para `dir/subdir` e confere o SHA-256 da cópia; devolve o caminho final. */
+export async function copyVerified(src: string, dir: string, subdir: string, sha256: string): Promise<string> {
+  const r = await (await core()).invoke<{ path: string }>('copy_verified', { src, dir, subdir, sha256 })
+  return r.path
+}
+
+export async function pickFolder(title: string): Promise<string | undefined> {
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const r = await open({ directory: true, title })
+  return typeof r === 'string' ? r : undefined
+}
+
+/** Liga o observador nativo nas pastas (eventos do sistema, sem varrer o disco). Devolve quantas ficaram ativas. */
+export async function watchFolders(paths: string[]): Promise<number> {
+  return (await core()).invoke<number>('watch_folders', { paths })
+}
+
+/** Fotos novas que apareceram nas pastas observadas; `rescan` quando o sistema perdeu avisos. */
+export async function onWatchEvents(onPaths: (paths: string[]) => void, onRescan: () => void): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event')
+  const a = await listen<string[]>('lys://novas-fotos', (e) => onPaths(e.payload))
+  const b = await listen('lys://rever-pastas', () => onRescan())
+  return () => {
+    a()
+    b()
+  }
+}
