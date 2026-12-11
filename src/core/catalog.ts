@@ -68,6 +68,12 @@ export async function saveBackground(file: Blob): Promise<string> {
 
 export const getBackground = (id: string) => get<Blob>(bgKey(id), store)
 
+/** Logotipo do fotógrafo para a marca d'água (um só, substituído ao trocar). */
+const LOGO_KEY = 'marca-dagua:logo'
+export const saveLogo = (file: Blob) => set(LOGO_KEY, file, store)
+export const getLogo = () => get<Blob>(LOGO_KEY, store)
+export const removeLogo = () => del(LOGO_KEY, store)
+
 export async function removeAssets(ids: string[]) {
   await delMany(ids.flatMap((id) => [blobKey(id), thumbKey(id)]), store)
 }

@@ -1,7 +1,9 @@
-import { FileArchive, FolderDown, Globe } from 'lucide-react'
-import { useState } from 'react'
+import { FileArchive, FolderDown, Globe, ImagePlus, Stamp, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
-import { canWriteToFolder, ExportJob, folderSink, zipSink, type ExportSettings, type JobState } from '../core/exporter'
+import { canWriteToFolder, drawWatermark, ExportJob, folderSink, zipSink, type ExportSettings, type JobState } from '../core/exporter'
+import { getLogo, getThumbnail, removeLogo, saveLogo } from '../core/catalog'
+import { Slider } from './controls'
 import { desktopFolderSink, isDesktop } from '../core/desktop'
 import { DEFAULT_GALLERY, gallerySink, type GalleryOptions } from '../core/gallery'
 import type { AssetMeta } from '../core/types'
@@ -21,19 +23,74 @@ function loadOpts(): GalleryOptions {
 export function GallerySection({
   api,
   targets,
-  watermark,
   onJob,
   download,
 }: {
   api: CatalogApi
   targets: AssetMeta[]
-  watermark: { text: string; opacity: number }
   onJob: (j: ExportJob | null, s: JobState | undefined, label?: string) => void
   download: (blob: Blob, name: string) => void
 }) {
   const [opt, setOptState] = useState<GalleryOptions>(loadOpts)
-  const [useWm, setUseWm] = useState(!!watermark.text)
   const [size, setSize] = useState(2048)
+  const [logo, setLogo] = useState<ImageBitmap>()
+  const logoInput = useRef<HTMLInputElement>(null)
+  const preview = useRef<HTMLCanvasElement>(null)
+
+  // Logotipo guardado no catálogo: decodifica uma vez ao abrir.
+  useEffect(() => {
+    let alive = true
+    getLogo().then(async (b) => {
+      if (b && alive) setLogo(await createImageBitmap(b))
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const pickLogo = async (f: File | undefined) => {
+    if (!f) return
+    try {
+      const bmp = await createImageBitmap(f)
+      await saveLogo(f)
+      setLogo(bmp)
+      set('wmLogo', true)
+    } catch {
+      api.notify('Não foi possível ler esse logotipo. Use PNG, JPEG ou WebP.')
+    }
+  }
+  const wmText = (opt.wmText || opt.studio).trim()
+  const wm = {
+    watermark: opt.wmOn ? wmText : '',
+    watermarkOpacity: opt.wmOpacity,
+    watermarkMode: opt.wmMode,
+    watermarkSize: opt.wmSize,
+    watermarkLogo: opt.wmOn && opt.wmLogo ? logo : undefined,
+  }
+
+  // Prévia da marca d'água sobre a primeira foto do lote.
+  const firstId = targets[0]?.id
+  useEffect(() => {
+    let alive = true
+    const c = preview.current
+    if (!c || !firstId) return
+    getThumbnail(firstId).then(async (b) => {
+      if (!b || !alive) return
+      const bmp = await createImageBitmap(b)
+      const off = new OffscreenCanvas(bmp.width, bmp.height)
+      const ctx = off.getContext('2d')!
+      ctx.drawImage(bmp, 0, 0)
+      bmp.close()
+      if (wm.watermark || wm.watermarkLogo) drawWatermark(ctx, off.width, off.height, wm)
+      if (!alive) return
+      c.width = off.width
+      c.height = off.height
+      c.getContext('2d')!.drawImage(off, 0, 0)
+    })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstId, opt.wmOn, wmText, opt.wmMode, opt.wmOpacity, opt.wmSize, opt.wmLogo, logo])
   const set = <K extends keyof GalleryOptions>(k: K, v: GalleryOptions[K]) => {
     const next = { ...opt, [k]: v }
     setOptState(next)
@@ -60,8 +117,7 @@ export function GallerySection({
       quality: 85,
       longEdge: size,
       nameTemplate: '{seq}-{nome}',
-      watermark: useWm ? watermark.text : '',
-      watermarkOpacity: watermark.opacity,
+      ...wm,
     }
     const j = new ExportJob()
     onJob(j, undefined, sink.label)
@@ -119,9 +175,62 @@ export function GallerySection({
         <label className="row quiet">
           <input type="checkbox" checked={opt.embed} onChange={(e) => set('embed', e.target.checked)} /> Fotos dentro do arquivo da galeria
         </label>
-        <label className="row quiet">
-          <input type="checkbox" checked={useWm} disabled={!watermark.text} onChange={(e) => setUseWm(e.target.checked)} /> Usar a marca d'água das opções de saída
-        </label>
+      </div>
+      <div className="wm-box">
+        <div className="wm-controls">
+          <label className="row" style={{ gap: 8 }}>
+            <input type="checkbox" checked={opt.wmOn} onChange={(e) => set('wmOn', e.target.checked)} />
+            <Stamp size={14} /> <strong>Marca d'água do fotógrafo</strong>
+          </label>
+          {opt.wmOn && (
+            <>
+              <div className="field">
+                <label htmlFor="g-wm">Texto da marca d'água</label>
+                <input id="g-wm" type="text" placeholder={opt.studio || 'Ex.: © Studio Luz'} value={opt.wmText} onChange={(e) => set('wmText', e.target.value)} />
+              </div>
+              <div className="row" style={{ gap: 6 }} role="radiogroup" aria-label="Posição da marca d'água">
+                {(
+                  [
+                    ['canto', 'Canto'],
+                    ['centro', 'Centro'],
+                    ['mosaico', 'Mosaico'],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button key={m} className="chip" role="radio" aria-checked={opt.wmMode === m} aria-pressed={opt.wmMode === m} onClick={() => set('wmMode', m)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <Slider label="Opacidade da marca" value={opt.wmOpacity} min={5} max={100} defaultValue={35} onChange={(v) => set('wmOpacity', v)} format={(v) => `${v}%`} />
+              <Slider label="Tamanho da marca" value={opt.wmSize} min={50} max={200} defaultValue={100} onChange={(v) => set('wmSize', v)} format={(v) => `${v}%`} />
+              <div className="row">
+                <button className="btn small" onClick={() => logoInput.current?.click()}>
+                  <ImagePlus size={14} /> {logo ? 'Trocar logotipo' : 'Escolher logotipo'}
+                </button>
+                {logo && (
+                  <>
+                    <label className="row quiet">
+                      <input type="checkbox" checked={opt.wmLogo} onChange={(e) => set('wmLogo', e.target.checked)} /> Usar logotipo
+                    </label>
+                    <button
+                      className="icon-btn"
+                      aria-label="Remover logotipo"
+                      onClick={async () => {
+                        await removeLogo()
+                        setLogo(undefined)
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </>
+                )}
+                <input ref={logoInput} type="file" accept="image/png,image/webp,image/jpeg,image/svg+xml" hidden aria-label="Logotipo do fotógrafo" onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = '' }} />
+              </div>
+              {!wmText && !logo && <span className="quiet" style={{ color: 'var(--warn)' }}>Escreva um texto ou escolha um logotipo.</span>}
+            </>
+          )}
+        </div>
+        {firstId && <canvas ref={preview} className="wm-preview" role="img" aria-label="Prévia da marca d'água" />}
       </div>
       <div className="row">
         {(canWriteToFolder() || isDesktop()) && (

@@ -14,7 +14,15 @@ export interface ExportSettings {
   watermarkOpacity: number // 0..100
   /** Perfil de cor do arquivo: sRGB (padrão, web e laboratórios) ou Display P3 (gamut maior). */
   colorSpace?: 'srgb' | 'display-p3'
+  /** Posição da marca d'água: canto inferior direito, centro ou repetida em diagonal. */
+  watermarkMode?: WatermarkMode
+  /** Tamanho relativo (50..200, 100 = padrão). */
+  watermarkSize?: number
+  /** Logotipo do fotógrafo (PNG com transparência), desenhado antes do texto. */
+  watermarkLogo?: ImageBitmap
 }
+
+export type WatermarkMode = 'canto' | 'centro' | 'mosaico'
 
 export const DEFAULT_EXPORT: ExportSettings = {
   format: 'image/jpeg',
@@ -109,7 +117,7 @@ export class ExportJob {
           const ctx = final.getContext('2d', { colorSpace: renderer.p3 ? 'display-p3' : 'srgb' })!
           ctx.imageSmoothingQuality = 'high'
           ctx.drawImage(canvas, 0, 0, final.width, final.height)
-          if (settings.watermark.trim()) drawWatermark(ctx, final.width, final.height, settings.watermark, settings.watermarkOpacity)
+          if (settings.watermark.trim() || settings.watermarkLogo) drawWatermark(ctx, final.width, final.height, settings)
           const result = await final.convertToBlob({ type: settings.format, quality: settings.quality / 100 })
           await sink.write(buildFileName(settings.nameTemplate, asset, i + 1, settings.format, used), result, asset)
           files++
@@ -192,16 +200,51 @@ export function zipSink(baseName: string, download: (blob: Blob, name: string) =
   }
 }
 
-function drawWatermark(ctx: OffscreenCanvasRenderingContext2D, w: number, h: number, text: string, opacity: number) {
-  const size = Math.max(14, Math.round(Math.min(w, h) * 0.035))
+/**
+ * Marca d'água gravada na foto: texto e/ou logotipo, no canto, no centro ou repetida em
+ * diagonal (mosaico, a mais difícil de recortar). Sombra suave para aparecer em fundo claro.
+ */
+export function drawWatermark(ctx: OffscreenCanvasRenderingContext2D, w: number, h: number, s: Pick<ExportSettings, 'watermark' | 'watermarkOpacity' | 'watermarkMode' | 'watermarkSize' | 'watermarkLogo'>) {
+  const mode = s.watermarkMode ?? 'canto'
+  const k = (s.watermarkSize ?? 100) / 100
+  const base = Math.min(w, h) * (mode === 'canto' ? 0.035 : mode === 'centro' ? 0.07 : 0.045) * k
+  const size = Math.max(12, Math.round(base))
+  const text = s.watermark.trim()
+  const logo = s.watermarkLogo
+  const logoH = logo ? size * 2.2 : 0
+  const logoW = logo ? (logo.width / logo.height) * logoH : 0
   ctx.save()
+  ctx.globalAlpha = Math.max(0.05, Math.min(1, s.watermarkOpacity / 100))
   ctx.font = `600 ${size}px Inter, system-ui, sans-serif`
-  ctx.textAlign = 'right'
-  ctx.textBaseline = 'bottom'
-  ctx.fillStyle = `rgba(255,255,255,${opacity / 100})`
-  ctx.shadowColor = `rgba(0,0,0,${(opacity / 100) * 0.6})`
+  ctx.fillStyle = '#fff'
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'
   ctx.shadowBlur = size * 0.3
-  ctx.fillText(text, w - size, h - size)
+  const textW = text ? ctx.measureText(text).width : 0
+  const gap = logo && text ? size * 0.6 : 0
+  const blockW = logoW + gap + textW
+  const blockH = Math.max(logoH, text ? size : 0)
+  // Desenha o bloco (logo + texto) com o canto superior esquerdo em (x, y).
+  const stamp = (x: number, y: number) => {
+    if (logo) ctx.drawImage(logo, x, y + (blockH - logoH) / 2, logoW, logoH)
+    if (text) {
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(text, x + logoW + gap, y + blockH / 2)
+    }
+  }
+  if (mode === 'canto') stamp(w - size - blockW, h - size - blockH)
+  else if (mode === 'centro') stamp((w - blockW) / 2, (h - blockH) / 2)
+  else {
+    ctx.translate(w / 2, h / 2)
+    ctx.rotate(-Math.PI / 6)
+    const stepX = blockW + size * 4
+    const stepY = blockH + size * 4
+    const R = Math.hypot(w, h) / 2 + stepX
+    let row = 0
+    for (let y = -R; y < R; y += stepY, row++) {
+      for (let x = -R + (row % 2) * (stepX / 2); x < R; x += stepX) stamp(x, y)
+    }
+  }
   ctx.restore()
 }
 

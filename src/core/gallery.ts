@@ -20,6 +20,14 @@ export interface GalleryOptions {
   allowDownload: boolean
   /** Fotos dentro do próprio index.html: o cliente não recebe os JPEGs soltos. */
   embed: boolean
+  /** Marca d'água do fotógrafo gravada nas fotos da galeria. */
+  wmOn: boolean
+  /** Texto da marca; vazio usa o nome do estúdio. */
+  wmText: string
+  wmMode: 'canto' | 'centro' | 'mosaico'
+  wmOpacity: number
+  wmSize: number
+  wmLogo: boolean
 }
 
 export const DEFAULT_GALLERY: GalleryOptions = {
@@ -31,6 +39,12 @@ export const DEFAULT_GALLERY: GalleryOptions = {
   maxFavorites: 0,
   allowDownload: false,
   embed: true,
+  wmOn: true,
+  wmText: '',
+  wmMode: 'centro',
+  wmOpacity: 35,
+  wmSize: 100,
+  wmLogo: true,
 }
 
 export interface GalleryPhoto {

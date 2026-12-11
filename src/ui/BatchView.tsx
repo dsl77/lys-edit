@@ -215,7 +215,6 @@ export function BatchView({ api }: { api: CatalogApi }) {
             <GallerySection
               api={api}
               targets={targets}
-              watermark={{ text: settings.watermark, opacity: settings.watermarkOpacity }}
               download={download}
               onJob={(j, s, label) => {
                 if (j) jobRef.current = j
