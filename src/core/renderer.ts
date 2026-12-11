@@ -94,6 +94,10 @@ uniform vec3 u_splitShadow, u_splitHigh;
 uniform float u_splitShadowAmt, u_splitHighAmt, u_splitBalance;
 uniform int u_showMask;
 uniform int u_clip;
+uniform int u_proof; // 0 desligado, 1 prova de impressão, 2 prova + aviso de cores fora do papel
+uniform vec3 u_paper;
+uniform float u_ink;
+uniform float u_paperSat;
 uniform int u_p3; // saída em Display P3: converte o resultado sem cortar as cores fora do sRGB
 uniform float u_scale; // tamanho relativo a uma prévia de 2048 px, para o retoque parecer igual em qualquer resolução
 
@@ -310,6 +314,23 @@ void main() {
     // Máscara dos ajustes locais em vermelho, como um papel vegetal sobre a foto.
     p = mix(p, vec3(1.0, 0.3, 0.2), max(max(lw.r, lw.g), max(lw.b, lw.a)) * 0.55);
   }
+  if (u_proof > 0) {
+    // Prova de impressão: cores além do que o papel alcança (mais nas luzes e sombras extremas)
+    // são trazidas para dentro; depois o branco vira o do papel e o preto, o da tinta.
+    vec3 c = clamp(p, 0.0, 1.0);
+    float mx = max(c.r, max(c.g, c.b));
+    float mn = min(c.r, min(c.g, c.b));
+    float lgt = (mx + mn) * 0.5;
+    float d = abs(2.0 * lgt - 1.0);
+    float lim = u_paperSat * (1.0 - 0.65 * d * d);
+    float sat = mx > 0.001 ? (mx - mn) / mx : 0.0;
+    bool outside = sat > lim + 0.02;
+    if (sat > lim) c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, lim / sat);
+    vec3 l = pow(c, vec3(2.2));
+    l = vec3(u_ink) + l * (u_paper - vec3(u_ink));
+    p = pow(l, vec3(1.0 / 2.2));
+    if (u_proof == 2 && outside) p = mix(p, vec3(0.55, 0.55, 0.6), 0.85);
+  }
   if (u_p3 == 1) {
     // Cores mais saturadas que o sRGB (valores negativos aqui) cabem no gamut maior do P3.
     vec3 l = sign(p) * pow(abs(p), vec3(2.2));
@@ -331,6 +352,8 @@ export interface RenderOptions {
   showLocal?: boolean
   /** Pinta altas luzes estouradas (vermelho) e sombras empastadas (azul). */
   clip?: boolean
+  /** Prova de impressão: condição do papel e se marca as cores que ficam fora dele. */
+  proof?: { white: [number, number, number]; black: number; sat: number; warn: boolean }
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -708,6 +731,12 @@ export class Renderer {
     f('u_splitBalance', a.splitBalance / 100)
     gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : opts.showLocal ? 2 : 0)
     gl.uniform1i(this.u('u_clip'), opts.clip ? 1 : 0)
+    gl.uniform1i(this.u('u_proof'), opts.proof ? (opts.proof.warn ? 2 : 1) : 0)
+    if (opts.proof) {
+      gl.uniform3fv(this.u('u_paper'), opts.proof.white)
+      f('u_ink', opts.proof.black)
+      f('u_paperSat', opts.proof.sat)
+    }
     gl.uniform1i(this.u('u_p3'), this.p3 ? 1 : 0)
     f('u_scale', Math.max(0.5, Math.max(this.width, this.height) / 2048))
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)

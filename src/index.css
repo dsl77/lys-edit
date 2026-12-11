@@ -350,3 +350,4 @@ input[type=range]:disabled { cursor: default; }
 .wm-box { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(0,0,0,0.15); }
 .wm-controls { flex: 1 1 280px; display: flex; flex-direction: column; gap: 10px; }
 .wm-preview { flex: 0 1 360px; max-width: 360px; width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--neutral); }
+.dock select.proof-select { min-height: 30px; max-width: 230px; padding: 0 8px; border-radius: 10px; background: rgba(0,0,0,0.3); border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 12px; }

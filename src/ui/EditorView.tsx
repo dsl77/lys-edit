@@ -1,4 +1,4 @@
-import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon } from 'lucide-react'
+import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -17,6 +17,7 @@ import type { Spot } from '../core/types'
 import { HSL_BANDS, type Adjustments, type AssetMeta, type LocalAdjustment } from '../core/types'
 import { Slider } from './controls'
 import { Scopes } from './Scopes'
+import { PROOFS, proofById, type ProofId } from '../core/proof'
 import type { ScopeData, ScopeKind } from '../core/scopes'
 import { useThumb } from './useThumb'
 
@@ -50,6 +51,14 @@ export function EditorView({ api }: { api: CatalogApi }) {
     localStorage.setItem('lys:escopo', k)
   }
   const [clip, setClip] = useState(false)
+  const [proofOn, setProofOn] = useState(false)
+  const [proofId, setProofId] = useState<ProofId>(() => proofById(localStorage.getItem('lys:prova') ?? undefined).id)
+  const [proofWarn, setProofWarn] = useState(false)
+  const proof = useMemo(() => {
+    if (!proofOn) return undefined
+    const c = proofById(proofId)
+    return { white: c.white, black: c.black, sat: c.sat, warn: proofWarn }
+  }, [proofOn, proofId, proofWarn])
   const [hslTab, setHslTab] = useState<'hslHue' | 'hslSat' | 'hslLum'>('hslHue')
   const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
@@ -127,7 +136,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     if (!ready || !r || !adj) return
     const id = requestAnimationFrame(() => {
       const t0 = performance.now()
-      r.render(before ? defaultAdjustments() : adj, { showMask, showLocal: showLocal && !!localId, clip })
+      r.render(before ? defaultAdjustments() : adj, { showMask, showLocal: showLocal && !!localId, clip, proof })
       setRenderMs(performance.now() - t0)
     })
     // Os escopos leem a imagem de volta da GPU: só depois que o controle para de mexer,
@@ -135,16 +144,16 @@ export function EditorView({ api }: { api: CatalogApi }) {
     const h = mode === 'simples'
       ? 0
       : window.setTimeout(() => {
-          const opts = { showMask, showLocal: showLocal && !!localId }
-          if (clip) r.render(before ? defaultAdjustments() : adj, opts)
+          const opts = { showMask, showLocal: showLocal && !!localId, proof: proof && { ...proof, warn: false } }
+          if (clip || proof?.warn) r.render(before ? defaultAdjustments() : adj, opts)
           setScope(r.scope(scopeKind, 8))
-          if (clip) r.render(before ? defaultAdjustments() : adj, { ...opts, clip })
+          if (clip || proof?.warn) r.render(before ? defaultAdjustments() : adj, { ...opts, clip, proof })
         }, 160)
     return () => {
       cancelAnimationFrame(id)
       window.clearTimeout(h)
     }
-  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, scopeKind, mode])
+  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, proof, scopeKind, mode])
 
   // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
   const wantsPerson = (adj?.bgBlur ?? 0) > 0 || (adj?.bgMode ?? 'none') !== 'none'
@@ -290,6 +299,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'arrowleft') step(-1)
       else if (!mod && k === 'm') setShowMask((v) => !v)
       else if (!mod && k === 'j') setClip((v) => !v)
+      else if (!mod && k === 's') setProofOn((v) => !v)
       else if (!mod && k === 'h') toggleSpotTool(!spotTool)
       else if (!mod && k === 'a') runAuto()
       else return
@@ -437,6 +447,28 @@ export function EditorView({ api }: { api: CatalogApi }) {
               onStroke={(st) => changeLocal(selectedLocal.id, { strokes: [...selectedLocal.strokes, st] }, 'Pincel')}
             />
           )}
+          {proofOn && (
+            <div className="glass float dock proof-dock" role="group" aria-label="Opções da prova de impressão" style={{ bottom: 66, left: '50%', transform: 'translateX(-50%)' }}>
+                <select
+                  className="proof-select"
+                  aria-label="Papel da prova"
+                  value={proofId}
+                  onChange={(e) => {
+                    setProofId(e.target.value as ProofId)
+                    localStorage.setItem('lys:prova', e.target.value)
+                  }}
+                >
+                  {PROOFS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn small" aria-pressed={proofWarn} onClick={() => setProofWarn((v) => !v)}>
+                  Fora do papel
+                </button>
+              </div>
+          )}
           <div className="glass float dock" style={{ bottom: 14, left: '50%', transform: 'translateX(-50%)' }}>
             <button className="btn small" onClick={() => step(-1)} aria-label="Foto anterior" title="Seta esquerda">
               <ChevronLeft size={16} />
@@ -449,6 +481,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
             </button>
             <button className="btn small" aria-pressed={clip} onClick={() => setClip((v) => !v)} title="J: altas luzes estouradas em vermelho, sombras empastadas em azul">
               <TriangleAlert size={15} /> Recortes
+            </button>
+            <button className="btn small" aria-pressed={proofOn} onClick={() => setProofOn((v) => !v)} title="S">
+              <Printer size={15} /> Prova de impressão
             </button>
             <button className="btn small" onClick={runAuto} disabled={!ready} title="A">
               <Wand2 size={15} /> Auto

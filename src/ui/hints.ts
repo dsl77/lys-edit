@@ -12,6 +12,9 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "prova de impressão": "Simula na tela como a foto sai impressa no papel escolhido: branco do papel, preto da tinta e cores que o papel não alcança. É uma aproximação, sem o perfil ICC do laboratório; não altera a foto nem a exportação.",
+  "papel da prova": "Tipo de papel ou impressão que a prova simula.",
+  "fora do papel": "Pinta de cinza as cores que esse papel não consegue reproduzir. Reduza a saturação delas para a impressão sair fiel.",
   'idioma da galeria': 'Idioma da página que o cliente recebe (português, espanhol ou inglês). Começa no idioma da interface.',
   idioma: 'Muda o idioma da interface: português, espanhol ou inglês. A escolha fica guardada neste computador.',
   "importar": "Trazer fotos do cartão, de pastas ou arquivos para o catálogo.",

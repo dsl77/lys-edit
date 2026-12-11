@@ -525,5 +525,15 @@
  "Nenhum rosto detectado": "Ningún rostro detectado",
  "Editando": "Editando",
  "Idioma da galeria": "Idioma de la galería",
- "Idioma da página que o cliente recebe (português, espanhol ou inglês). Começa no idioma da interface.": "Idioma de la página que recibe el cliente (portugués, español o inglés). Empieza en el idioma de la interfaz."
+ "Idioma da página que o cliente recebe (português, espanhol ou inglês). Começa no idioma da interface.": "Idioma de la página que recibe el cliente (portugués, español o inglés). Empieza en el idioma de la interfaz.",
+ "Simula na tela como a foto sai impressa no papel escolhido: branco do papel, preto da tinta e cores que o papel não alcança. É uma aproximação, sem o perfil ICC do laboratório; não altera a foto nem a exportação.": "Simula en pantalla cómo sale la foto impresa en el papel elegido: blanco del papel, negro de la tinta y colores que el papel no alcanza. Es una aproximación, sin el perfil ICC del laboratorio; no cambia la foto ni la exportación.",
+ "Tipo de papel ou impressão que a prova simula.": "Tipo de papel o impresión que simula la prueba.",
+ "Pinta de cinza as cores que esse papel não consegue reproduzir. Reduza a saturação delas para a impressão sair fiel.": "Pinta de gris los colores que ese papel no puede reproducir. Baja su saturación para que la impresión salga fiel.",
+ "Prova de impressão": "Prueba de impresión",
+ "Papel da prova": "Papel de la prueba",
+ "Fora do papel": "Fuera del papel",
+ "Papel fotográfico brilhante (laboratório)": "Papel fotográfico brillante (laboratorio)",
+ "Papel fosco / fine art": "Papel mate / fine art",
+ "Gráfica offset (revista, álbum impresso)": "Imprenta offset (revista, álbum impreso)",
+ "Papel comum / jornal": "Papel común / periódico"
 }
