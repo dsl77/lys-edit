@@ -1,4 +1,5 @@
 import { hueToRgb } from './adjustments'
+import type { FaceMask } from './faceMask'
 import type { Adjustments } from './types'
 
 const VERT = `#version 300 es
@@ -16,6 +17,9 @@ precision highp float;
 in vec2 v_uv;
 out vec4 o;
 uniform sampler2D u_img;
+uniform sampler2D u_face; // máscaras da IA de rostos: R pele, G olhos, B dentes, A detalhes
+uniform int u_hasFace;
+uniform float u_eyes, u_teeth;
 uniform vec2 u_texel;
 uniform float u_exposure, u_contrast, u_highlights, u_shadows, u_whites, u_blacks;
 uniform float u_temp, u_tint, u_vibrance, u_saturation, u_sharpen, u_skin, u_vignette;
@@ -71,7 +75,13 @@ const float CENTERS[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 275.0, 3
 void main() {
   vec3 src = texture(u_img, v_uv).rgb;
   vec3 s = src;
-  float mask = skinMask(src);
+  float colorSkin = skinMask(src);
+  vec4 face = u_hasFace == 1 ? texture(u_face, v_uv) : vec4(0.0);
+  // Com rosto detectado, a pele do rosto vem da IA (sem vazar no fundo) e a cor
+  // da pele só completa o resto do corpo, sempre preservando olhos, sobrancelhas e lábios.
+  float mask = u_hasFace == 1
+    ? max(face.r * (0.35 + 0.65 * colorSkin), colorSkin * 0.5) * (1.0 - face.a)
+    : colorSkin;
 
   // Suavização de pele: filtro bilateral só na região de pele.
   if (u_skin > 0.0 && mask > 0.01) {
@@ -95,10 +105,13 @@ void main() {
   }
 
   // Nitidez (máscara de nitidez com 4 vizinhos), menos intensa na pele.
-  if (u_sharpen > 0.0) {
+  float eyeAmt = face.g * u_eyes;
+  if (u_sharpen > 0.0 || eyeAmt > 0.0) {
     vec3 n = texture(u_img, v_uv + vec2(u_texel.x, 0.0)).rgb + texture(u_img, v_uv - vec2(u_texel.x, 0.0)).rgb
            + texture(u_img, v_uv + vec2(0.0, u_texel.y)).rgb + texture(u_img, v_uv - vec2(0.0, u_texel.y)).rgb;
-    s += (src - n * 0.25) * u_sharpen * 1.6 * (1.0 - 0.6 * mask * step(0.01, u_skin));
+    vec3 detail = src - n * 0.25;
+    s += detail * u_sharpen * 1.6 * (1.0 - 0.6 * mask * step(0.01, u_skin));
+    s += detail * eyeAmt * 2.0; // olhos mais definidos
   }
 
   vec3 lin = toLin(max(s, 0.0)); // sem teto: RAW em ponto flutuante guarda altas luzes acima de 1.0
@@ -137,6 +150,19 @@ void main() {
   hsl.z = clamp(hsl.z + dl * 0.25 * hsl.y, 0.0, 1.0);
   p = hsl2rgb(hsl) + overflow;
 
+  // Olhos: mais brilho e cor na íris. Dentes: menos amarelo e um pouco mais claros.
+  if (eyeAmt > 0.0) {
+    float le = luma(p);
+    vec3 bright = pow(max(p, 0.0), vec3(0.82));
+    bright = mix(vec3(luma(bright)), bright, 1.1);
+    p = mix(p, bright, eyeAmt * 0.8 * smoothstep(0.03, 0.2, le));
+  }
+  float teethAmt = face.b * u_teeth * smoothstep(0.22, 0.45, luma(p));
+  if (teethAmt > 0.0) {
+    vec3 white = mix(p, vec3(luma(p)), 0.75) * 1.1;
+    p = mix(p, white, teethAmt);
+  }
+
   float L2 = luma(p);
   float pivot = 0.5 + u_splitBalance * 0.3;
   float wS = 1.0 - smoothstep(0.0, pivot, L2);
@@ -148,7 +174,11 @@ void main() {
   float dist = length(dv * vec2(1.0, 1.0)) * 1.4142;
   p *= 1.0 + u_vignette * 0.7 * smoothstep(0.35, 1.05, dist);
 
-  if (u_showMask == 1) p = mix(p, vec3(1.0, 0.25, 0.35), mask * 0.6);
+  if (u_showMask == 1) {
+    p = mix(p, vec3(1.0, 0.25, 0.35), mask * 0.6);
+    p = mix(p, vec3(0.2, 0.8, 1.0), face.g * 0.6);
+    p = mix(p, vec3(1.0, 0.85, 0.2), face.b * 0.6);
+  }
   o = vec4(clamp(p, 0.0, 1.0), 1.0);
 }`
 
@@ -161,6 +191,7 @@ export class Renderer {
   private gl: WebGL2RenderingContext
   private program: WebGLProgram
   private texture: WebGLTexture | null = null
+  private faceTex: WebGLTexture | null = null
   private uniforms = new Map<string, WebGLUniformLocation | null>()
   width = 0
   height = 0
@@ -231,6 +262,27 @@ export class Renderer {
     this.canvas.height = h
   }
 
+  /** Máscaras da IA de rostos para a imagem atual (ou nenhuma). */
+  setFaceMask(mask: FaceMask | undefined) {
+    const gl = this.gl
+    if (this.faceTex) gl.deleteTexture(this.faceTex)
+    this.faceTex = null
+    if (!mask) return
+    this.faceTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.faceTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, mask.width, mask.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
+  get hasFaceMask() {
+    return !!this.faceTex
+  }
+
   get maxTextureSize(): number {
     return this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number
   }
@@ -261,6 +313,11 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.texture)
     gl.uniform1i(this.u('u_img'), 0)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.faceTex)
+    gl.uniform1i(this.u('u_face'), 1)
+    gl.uniform1i(this.u('u_hasFace'), this.faceTex ? 1 : 0)
+    gl.activeTexture(gl.TEXTURE0)
     gl.uniform2f(this.u('u_texel'), 1 / this.width, 1 / this.height)
     const f = (n: string, v: number) => gl.uniform1f(this.u(n), v)
     f('u_exposure', a.exposure)
@@ -275,6 +332,8 @@ export class Renderer {
     f('u_saturation', a.saturation / 100)
     f('u_sharpen', a.sharpen / 100)
     f('u_skin', a.skinSmooth / 100)
+    f('u_eyes', (a.eyes ?? 0) / 100)
+    f('u_teeth', (a.teeth ?? 0) / 100)
     f('u_vignette', a.vignette / 100)
     gl.uniform1fv(this.u('u_hslHue'), a.hslHue.map((v) => v / 100))
     gl.uniform1fv(this.u('u_hslSat'), a.hslSat.map((v) => v / 100))
@@ -287,6 +346,14 @@ export class Renderer {
     gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : 0)
     f('u_scale', Math.max(0.5, Math.max(this.width, this.height) / 2048))
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  /** Pixels RGBA da última renderização (linhas de baixo para cima, como o WebGL devolve). */
+  pixels() {
+    const gl = this.gl
+    const data = new Uint8Array(this.width * this.height * 4)
+    gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    return { data, width: this.width, height: this.height }
   }
 
   /** Histograma RGB + luminância (256 posições) da última renderização, por amostragem. */
@@ -310,6 +377,7 @@ export class Renderer {
   dispose() {
     const gl = this.gl
     if (this.texture) gl.deleteTexture(this.texture)
+    if (this.faceTex) gl.deleteTexture(this.faceTex)
     gl.deleteProgram(this.program)
     gl.getExtension('WEBGL_lose_context')?.loseContext()
   }

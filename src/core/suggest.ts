@@ -7,7 +7,8 @@ import type { AssetMeta, Flag } from './types'
 export function suggestFlag(asset: AssetMeta, groupSize: number): Flag {
   const a = asset.analysis
   if (!a) return 'none'
-  const blurry = a.issues.includes('Desfocada')
+  // Foto desfocada, rosto sem foco ou olhos fechados nunca é sugerida como escolhida.
+  const blurry = a.issues.some((i) => i === 'Desfocada' || i === 'Rosto desfocado' || i === 'Olhos fechados')
   if (groupSize > 1) {
     if (asset.bestInGroup) return blurry ? 'none' : 'pick'
     return a.issues.length ? 'reject' : 'none'

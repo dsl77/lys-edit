@@ -22,6 +22,8 @@ export function defaultAdjustments(): Adjustments {
     splitHighlightSat: 0,
     splitBalance: 0,
     skinSmooth: 0,
+    eyes: 0,
+    teeth: 0,
     vignette: 0,
   }
 }
@@ -37,7 +39,7 @@ export const ADJUSTMENT_GROUPS = {
   presenca: ['vibrance', 'saturation', 'sharpen'],
   hsl: ['hslHue', 'hslSat', 'hslLum'],
   separacao: ['splitShadowHue', 'splitShadowSat', 'splitHighlightHue', 'splitHighlightSat', 'splitBalance'],
-  retrato: ['skinSmooth'],
+  retrato: ['skinSmooth', 'eyes', 'teeth'],
   efeitos: ['vignette'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
 

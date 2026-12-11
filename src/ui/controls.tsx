@@ -9,6 +9,7 @@ export function Slider({
   onChange,
   defaultValue = 0,
   format,
+  disabled,
 }: {
   label: string
   value: number
@@ -18,15 +19,16 @@ export function Slider({
   onChange: (v: number) => void
   defaultValue?: number
   format?: (v: number) => string
+  disabled?: boolean
 }) {
   const id = `s-${label.replace(/\W+/g, '-')}-${min}-${max}`
   return (
-    <div className="slider" onDoubleClick={() => onChange(defaultValue)} title="Clique duplo volta ao padrão">
+    <div className="slider" onDoubleClick={() => !disabled && onChange(defaultValue)} title="Clique duplo volta ao padrão" style={disabled ? { opacity: 0.45 } : undefined}>
       <label htmlFor={id}>{label}</label>
-      <output htmlFor={id} onClick={() => onChange(defaultValue)}>
+      <output htmlFor={id} onClick={() => !disabled && onChange(defaultValue)}>
         {format ? format(value) : value > 0 && min < 0 ? `+${value}` : value}
       </output>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   )
 }

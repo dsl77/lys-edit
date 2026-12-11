@@ -1,3 +1,5 @@
+import type { FaceInfo } from './faceTypes'
+
 export type Flag = 'none' | 'pick' | 'reject'
 
 /** Oito faixas de cor do HSL, na ordem dos controles. */
@@ -28,8 +30,10 @@ export interface Adjustments {
   splitHighlightHue: number
   splitHighlightSat: number
   splitBalance: number // -100..100
-  // Retrato
+  // Retrato (as máscaras de olhos e dentes vêm da IA de rostos)
   skinSmooth: number // 0..100
+  eyes: number // 0..100, realce dos olhos
+  teeth: number // 0..100, clareamento dos dentes
   // Efeitos
   vignette: number // -100..100
 }
@@ -44,7 +48,7 @@ export interface Analysis {
   issues: Issue[]
 }
 
-export type Issue = 'Desfocada' | 'Superexposta' | 'Subexposta'
+export type Issue = 'Desfocada' | 'Superexposta' | 'Subexposta' | 'Olhos fechados' | 'Rosto desfocado'
 
 export interface HistoryEntry {
   label: string
@@ -86,6 +90,8 @@ export interface AssetMeta {
   groupId?: string
   bestInGroup?: boolean
   analysis?: Analysis
+  /** Rostos detectados pela IA; `undefined` = ainda não analisada, [] = nenhum rosto. */
+  faces?: FaceInfo[]
   adjustments: Adjustments
   history: HistoryEntry[]
   historyIndex: number

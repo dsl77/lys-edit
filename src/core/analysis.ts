@@ -190,3 +190,35 @@ export function groupBursts(
   }
   return { groups, best }
 }
+
+/** Ponto de corte da piscada: acima disso nos dois olhos, consideramos olhos fechados. */
+export const BLINK_CLOSED = 0.5
+
+export interface FaceSummary {
+  blink: [number, number]
+  sharpness: number
+  box: [number, number, number, number]
+}
+
+/**
+ * Refina a análise com os rostos detectados: em retratos o que importa é o rosto.
+ * - rosto nítido anula "Desfocada" (o fundo pode estar desfocado de propósito);
+ * - rosto principal sem foco vira "Rosto desfocado";
+ * - qualquer rosto relevante de olhos fechados vira "Olhos fechados" e perde pontos.
+ */
+export function applyFaces(base: Analysis, faces: FaceSummary[] | undefined, minWidth = 0.05): Analysis {
+  const relevant = (faces ?? []).filter((f) => f.box[2] >= minWidth)
+  if (!relevant.length) return base
+  const main = relevant.reduce((a, b) => (b.box[2] * b.box[3] > a.box[2] * a.box[3] ? b : a))
+  const closed = relevant.some((f) => Math.min(f.blink[0], f.blink[1]) >= BLINK_CLOSED)
+  let issues: Issue[] = base.issues.filter((i) => i !== 'Olhos fechados' && i !== 'Rosto desfocado')
+  if (main.sharpness >= 45) issues = issues.filter((i) => i !== 'Desfocada')
+  else if (main.sharpness < 30) issues.push('Rosto desfocado')
+  if (closed) issues.push('Olhos fechados')
+  // Nitidez do rosto pesa tanto quanto a da foto inteira; olhos fechados tiram 30 pontos.
+  const sharp = Math.max(base.sharpness, main.sharpness)
+  let score = base.score + (sharp - base.sharpness) * 0.65 * 0.5
+  if (main.sharpness < 30) score -= 15
+  if (closed) score -= 30
+  return { ...base, issues, score: Math.round(Math.max(0, Math.min(100, score))) }
+}

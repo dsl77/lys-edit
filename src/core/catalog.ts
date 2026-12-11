@@ -1,6 +1,7 @@
 import { createStore, del, delMany, get, set, setMany } from 'idb-keyval'
 import { defaultAdjustments } from './adjustments'
-import { analyze, groupBursts } from './analysis'
+import { analyze, applyFaces, groupBursts } from './analysis'
+import { detectFaces } from './faces'
 import { exifDate, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview } from './raw'
 import type { AssetMeta, CameraInfo, Preset } from './types'
 
@@ -126,7 +127,9 @@ export async function importFiles(
       const thumb = await scaled(bitmap, 480, 'image/jpeg', 0.82)
       const thumbBlob = await thumb.blob()
       const sample = await scaled(bitmap, 640, 'image/jpeg')
-      const analysis = analyze(sample.ctx.getImageData(0, 0, sample.w, sample.h))
+      // IA de rostos na máquina: piscadas, foco no rosto e contornos para o retoque.
+      const faces = await detectFaces(bitmap)
+      const analysis = applyFaces(analyze(sample.ctx.getImageData(0, 0, sample.w, sample.h)), faces)
       const id = newId()
       // Verificação de integridade: relê o que foi gravado e compara o hash.
       await setMany([[blobKey(id), file], [thumbKey(id), thumbBlob]], store)
@@ -147,6 +150,7 @@ export async function importFiles(
         rating: 0,
         flag: 'none',
         analysis,
+        faces,
         adjustments,
         history: [{ label: 'Importada', adjustments, at: Date.now() }],
         historyIndex: 0,
@@ -162,6 +166,40 @@ export async function importFiles(
     }
   }
   return regroup([...existing, ...added])
+}
+
+/**
+ * Analisa rostos de fotos importadas antes da IA existir (ou quando ela falhou).
+ * Usa a miniatura guardada; não toca nos originais.
+ */
+export async function analyzeMissingFaces(
+  assets: AssetMeta[],
+  onResult: (id: string, patch: (a: AssetMeta) => AssetMeta) => void,
+  onProgress: (done: number, total: number) => void,
+  shouldStop: () => boolean = () => false,
+): Promise<number> {
+  const todo = assets.filter((a) => a.faces === undefined)
+  let done = 0
+  for (const a of todo) {
+    if (shouldStop()) break
+    onProgress(done, todo.length)
+    const blob = a.raw ? await rawPreviewFor(a) : await getOriginal(a.id)
+    const faces = blob ? await detectFaces(blob) : undefined
+    if (faces) onResult(a.id, (cur) => ({ ...cur, faces, analysis: cur.analysis && applyFaces(cur.analysis, faces) }))
+    done++
+  }
+  onProgress(done, todo.length)
+  return done
+}
+
+async function rawPreviewFor(a: AssetMeta): Promise<Blob | undefined> {
+  const blob = await getOriginal(a.id)
+  if (!blob) return undefined
+  try {
+    return await rawPreview(blob, 1280)
+  } catch {
+    return getThumbnail(a.id)
+  }
 }
 
 /** Recalcula grupos de rajada e a melhor foto de cada grupo. */

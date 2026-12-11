@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
+import { BLINK_CLOSED } from '../core/analysis'
+import { analyzeMissingFaces, regroup } from '../core/catalog'
 import { viewableBlob } from '../core/source'
 import { groupSizes, suggestFlag } from '../core/suggest'
 import type { AssetMeta, Flag } from '../core/types'
 import { useThumb } from './useThumb'
 
-type Filter = 'todas' | 'escolhidas' | 'rejeitadas' | 'sugeridas' | 'problemas' | 'sem-marca'
+type Filter = 'todas' | 'escolhidas' | 'rejeitadas' | 'sugeridas' | 'problemas' | 'olhos' | 'sem-marca'
 
 const FILTERS: [Filter, string][] = [
   ['todas', 'Todas'],
@@ -13,6 +15,7 @@ const FILTERS: [Filter, string][] = [
   ['escolhidas', 'Escolhidas'],
   ['sem-marca', 'Sem marcação'],
   ['problemas', 'Com problemas'],
+  ['olhos', 'Olhos fechados'],
   ['rejeitadas', 'Rejeitadas'],
 ]
 
@@ -56,10 +59,12 @@ function Cell({ asset, active, selected, onClick, onOpen }: { asset: AssetMeta; 
 function Loupe({ asset }: { asset: AssetMeta }) {
   const thumb = useThumb(asset.id)
   const [full, setFull] = useState<string>()
+  const [size, setSize] = useState<[number, number]>()
   useEffect(() => {
     let url: string | undefined
     let alive = true
     setFull(undefined)
+    setSize(undefined)
     viewableBlob(asset).then((b) => {
       if (!b || !alive) return
       url = URL.createObjectURL(b)
@@ -72,7 +77,24 @@ function Loupe({ asset }: { asset: AssetMeta }) {
   }, [asset.id])
   return (
     <div className="stage">
-      {(full ?? thumb) && <img src={full ?? thumb} alt={asset.name} />}
+      {(full ?? thumb) && <img src={full ?? thumb} alt={asset.name} onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />}
+      {size && !!asset.faces?.length && (
+        // Caixas dos rostos sobre a foto: verde com olhos abertos, laranja com olhos fechados.
+        <svg className="faces" viewBox={`0 0 ${size[0]} ${size[1]}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          {asset.faces.map((f, i) => {
+            const closed = Math.min(f.blink[0], f.blink[1]) >= BLINK_CLOSED
+            const [x, y, w, h] = f.box
+            return (
+              <g key={i} className={closed ? 'closed' : ''}>
+                <rect x={x * size[0]} y={y * size[1]} width={w * size[0]} height={h * size[1]} rx={6} vectorEffect="non-scaling-stroke" />
+                <text x={x * size[0]} y={y * size[1]} dy="-0.4em" fontSize={Math.max(12, size[0] / 60)}>
+                  {closed ? 'olhos fechados' : `foco ${f.sharpness}`}
+                </text>
+              </g>
+            )
+          })}
+        </svg>
+      )}
       <div className="glass float" style={{ top: 12, left: 12 }}>
         {asset.name}
       </div>
@@ -81,7 +103,7 @@ function Loupe({ asset }: { asset: AssetMeta }) {
 }
 
 export function CullingView({ api }: { api: CatalogApi }) {
-  const { assets, activeId, setActiveId, selection, setSelection, update, updateMany, notify } = api
+  const { assets, setAssets, activeId, setActiveId, selection, setSelection, update, updateMany, notify } = api
   const [filter, setFilter] = useState<Filter>('todas')
   const [loupe, setLoupe] = useState(false)
   const [thumbSize, setThumbSize] = useState(180)
@@ -100,6 +122,8 @@ export function CullingView({ api }: { api: CatalogApi }) {
           return a.flag === 'none'
         case 'problemas':
           return !!a.analysis?.issues.length
+        case 'olhos':
+          return !!a.analysis?.issues.includes('Olhos fechados')
         case 'sugeridas':
           return suggestFlag(a, sizes.get(a.groupId ?? '') ?? 1) === 'pick'
         default:
@@ -107,6 +131,24 @@ export function CullingView({ api }: { api: CatalogApi }) {
       }
     })
   }, [assets, filter, sizes])
+
+  const missingFaces = assets.filter((a) => a.faces === undefined).length
+  const [faceProgress, setFaceProgress] = useState<[number, number]>()
+  const runFaces = async () => {
+    setFaceProgress([0, missingFaces])
+    let found = 0
+    const n = await analyzeMissingFaces(
+      assets,
+      (id, patch) => {
+        found++
+        update(id, patch)
+      },
+      (d, t) => setFaceProgress([d, t]),
+    )
+    setAssets((prev) => regroup(prev))
+    setFaceProgress(undefined)
+    notify(found ? `Rostos analisados em ${found} de ${n} fotos.` : 'A IA de rostos não pôde rodar neste aparelho.')
+  }
 
   const active = assets.find((a) => a.id === activeId) ?? visible[0]
   const activeIndex = visible.findIndex((a) => a.id === active?.id)
@@ -226,6 +268,11 @@ export function CullingView({ api }: { api: CatalogApi }) {
               Desfazer sugestões
             </button>
           )}
+          {missingFaces > 0 && (
+            <button className="btn" onClick={runFaces} disabled={!!faceProgress} title="Detecta rostos, piscadas e foco no rosto nas fotos importadas antes da IA">
+              {faceProgress ? `Analisando rostos ${faceProgress[0]}/${faceProgress[1]}…` : `Analisar rostos (${missingFaces})`}
+            </button>
+          )}
           <button className="btn primary" onClick={acceptSuggestions} title="Aplica as sugestões da IA às fotos visíveis (ou às selecionadas)">
             Aceitar sugestões da IA
           </button>
@@ -302,6 +349,26 @@ export function CullingView({ api }: { api: CatalogApi }) {
               </>
             ) : (
               <div className="quiet">Sem análise.</div>
+            )}
+            <div className="divider" />
+            <h3>Rostos (IA)</h3>
+            {active.faces === undefined ? (
+              <div className="quiet">Ainda não analisada.</div>
+            ) : !active.faces.length ? (
+              <div className="quiet">Nenhum rosto detectado.</div>
+            ) : (
+              active.faces.map((f, i) => {
+                const closed = Math.min(f.blink[0], f.blink[1]) >= BLINK_CLOSED
+                return (
+                  <div key={i} className="row" style={{ justifyContent: 'space-between' }}>
+                    <span>Rosto {i + 1}</span>
+                    <span className={closed ? 'flag-reject' : 'quiet'}>
+                      {closed ? 'olhos fechados' : 'olhos abertos'} · foco {f.sharpness}
+                      {f.smile >= 0.5 ? ' · sorrindo' : ''}
+                    </span>
+                  </div>
+                )
+              })
             )}
             <div className="divider" />
             <h3>Atalhos</h3>

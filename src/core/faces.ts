@@ -1,0 +1,63 @@
+import FacesWorker from './faces.worker.ts?worker&inline'
+import loaderUrl from './ia/vision_wasm_internal.js.gz?url'
+import wasmUrl from './ia/vision_wasm_internal.wasm.gz?url'
+import modelUrl from './ia/face_landmarker.task.gz?url'
+import type { FaceInfo } from './faceTypes'
+
+export type { FaceInfo } from './faceTypes'
+
+let worker: Worker | undefined
+let seq = 0
+const pending = new Map<number, { resolve: (v: FaceInfo[]) => void; reject: (e: Error) => void }>()
+let disabled = false
+let failures = 0
+
+function get(): Worker {
+  if (worker) return worker
+  worker = new FacesWorker()
+  worker.onmessage = (e) => {
+    const { id, ok, result, error } = e.data
+    const p = pending.get(id)
+    pending.delete(id)
+    if (p) (ok ? p.resolve(result) : p.reject(new Error(error)))
+  }
+  const abs = (u: string) => new URL(u, location.href).href
+  worker.postMessage({ op: 'init', urls: { loader: abs(loaderUrl), wasm: abs(wasmUrl), model: abs(modelUrl) } })
+  return worker
+}
+
+/** Lado maior da imagem usada na detecção: rostos pequenos em fotos de grupo ainda aparecem. */
+export const DETECT_SIDE = 1280
+
+/**
+ * Detecta rostos, pontos faciais, piscadas e sorriso. Roda na máquina, em segundo plano.
+ * Se a IA não carregar neste aparelho, devolve `undefined` e o resto do app segue normal.
+ */
+export async function detectFaces(source: ImageBitmap | Blob): Promise<FaceInfo[] | undefined> {
+  if (disabled) return undefined
+  try {
+    const probe = source instanceof Blob ? await createImageBitmap(source, { imageOrientation: 'from-image' }) : source
+    const s = Math.min(1, DETECT_SIDE / Math.max(probe.width, probe.height))
+    const bitmap = await createImageBitmap(probe, { resizeWidth: Math.max(1, Math.round(probe.width * s)), resizeHeight: Math.max(1, Math.round(probe.height * s)), resizeQuality: 'high' })
+    if (probe !== source) probe.close()
+    const id = ++seq
+    const faces = await new Promise<FaceInfo[]>((resolve, reject) => {
+      pending.set(id, { resolve, reject })
+      get().postMessage({ op: 'detect', id, bitmap }, [bitmap])
+    })
+    failures = 0
+    return faces
+  } catch (err) {
+    console.warn('[LYS] falha na IA de rostos:', err)
+    // Três falhas seguidas: a IA não roda neste aparelho; o app segue sem ela.
+    if (++failures >= 3) disabled = true
+    return undefined
+  }
+}
+
+/** Rostos que contam para a seleção: ignora rostos minúsculos no fundo. */
+export function mainFaces(faces: FaceInfo[] | undefined, minWidth = 0.05): FaceInfo[] {
+  if (!faces?.length) return []
+  const big = faces.filter((f) => f.box[2] >= minWidth)
+  return big.length ? big : []
+}

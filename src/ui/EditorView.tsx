@@ -3,6 +3,8 @@ import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
 import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/history'
 import { Renderer } from '../core/renderer'
+import { autoAdjust, faceLuma } from '../core/auto'
+import { mainFaces } from '../core/faces'
 import { loadIntoRenderer } from '../core/source'
 import { HSL_BANDS, type Adjustments, type AssetMeta } from '../core/types'
 import { Histogram, Slider } from './controls'
@@ -99,6 +101,21 @@ export function EditorView({ api }: { api: CatalogApi }) {
     [asset, update],
   )
 
+  const faces = mainFaces(asset?.faces)
+  const hasFaces = faces.length > 0
+
+  // Ajuste automático calculado sobre a imagem revelada, sem ajustes, e expondo pela pele quando há rosto.
+  const runAuto = () => {
+    const r = rendererRef.current
+    if (!r || !ready || !asset) return
+    r.render(defaultAdjustments())
+    const px = r.pixels()
+    const main = faces.reduce<(typeof faces)[number] | undefined>((a, b) => (!a || b.box[2] * b.box[3] > a.box[2] * a.box[3] ? b : a), undefined)
+    const fl = main ? faceLuma(px, main.box, true) : undefined
+    change('Automático', autoAdjust(px, fl))
+    notify(main ? 'Ajuste automático feito com base na pele do rosto.' : 'Ajuste automático aplicado.')
+  }
+
   const setArr = (key: 'hslHue' | 'hslSat' | 'hslLum', i: number, v: number) => {
     if (!adj) return
     const arr = [...adj[key]]
@@ -154,6 +171,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'arrowright') step(1)
       else if (!mod && k === 'arrowleft') step(-1)
       else if (!mod && k === 'm') setShowMask((v) => !v)
+      else if (!mod && k === 'a') runAuto()
       else return
       e.preventDefault()
     }
@@ -276,7 +294,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
               Segure: antes
             </button>
             <button className="btn small" aria-pressed={showMask} onClick={() => setShowMask((v) => !v)} title="M">
-              {showMask ? 'Ocultar máscara de pele' : 'Ver máscara de pele'}
+              {showMask ? 'Ocultar máscaras' : 'Ver máscaras'}
             </button>
             <button className="btn small" onClick={() => step(-1)} aria-label="Foto anterior">
               ←
@@ -305,6 +323,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
           <summary>
             <h2>Luz e cor</h2>
           </summary>
+          <button className="btn small" style={{ width: '100%', marginBottom: 8 }} onClick={runAuto} disabled={!ready} title="A">
+            ✦ Automático
+          </button>
           <Slider label="Temperatura" value={adj.temperature} min={-100} max={100} onChange={(v) => change('Temperatura', { temperature: v })} />
           <Slider label="Matiz (tint)" value={adj.tint} min={-100} max={100} onChange={(v) => change('Matiz', { tint: v })} />
           <Slider label="Exposição" value={adj.exposure} min={-4} max={4} step={0.05} format={fmtEv} onChange={(v) => change('Exposição', { exposure: v })} />
@@ -322,9 +343,18 @@ export function EditorView({ api }: { api: CatalogApi }) {
           <summary>
             <h2>Retrato</h2>
           </summary>
+          <div className="quiet" style={{ marginBottom: 6 }}>
+            {asset.faces === undefined
+              ? 'Rostos ainda não analisados nesta foto (use "Analisar rostos" na Seleção).'
+              : hasFaces
+                ? `${faces.length} ${faces.length === 1 ? 'rosto detectado' : 'rostos detectados'} pela IA.`
+                : 'Nenhum rosto detectado: o retoque usa só a cor da pele.'}
+          </div>
           <Slider label="Suavizar pele" value={adj.skinSmooth} min={0} max={100} onChange={(v) => change('Suavizar pele', { skinSmooth: v })} />
+          <Slider label="Realçar olhos" value={adj.eyes} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Realçar olhos', { eyes: v })} />
+          <Slider label="Clarear dentes" value={adj.teeth} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Clarear dentes', { teeth: v })} />
           <div className="quiet">
-            Atua só na região de pele detectada e preserva parte da textura. Use "Ver máscara" para conferir. O retoque por IA (olheiras, imperfeições, olhos) chega numa próxima etapa.
+            Com rosto detectado, a pele é suavizada só dentro do rosto e do corpo, sem tocar olhos, sobrancelhas e lábios. "Ver máscaras" (M) mostra pele em rosa, olhos em azul e dentes em amarelo.
           </div>
           <Slider label="Nitidez" value={adj.sharpen} min={0} max={100} onChange={(v) => change('Nitidez', { sharpen: v })} />
         </details>
