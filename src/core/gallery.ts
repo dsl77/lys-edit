@@ -1,0 +1,232 @@
+import type { ExportSink } from './exporter'
+import type { AssetMeta } from './types'
+
+/**
+ * Galeria para o cliente, sem servidor: uma pasta (ou ZIP) com as fotos e um index.html que
+ * abre em qualquer navegador, inclusive no celular, e pode ser hospedada em qualquer lugar.
+ * O cliente marca as favoritas e deixa comentários; ao terminar, gera um código de seleção que
+ * o fotógrafo cola no LYS para marcar as fotos. Nada é enviado para servidor nenhum.
+ */
+export interface GalleryOptions {
+  title: string
+  studio: string
+  message: string
+  /** Vazio = sem senha. É só uma porta na frente da galeria, não criptografia. */
+  password: string
+  /** AAAA-MM-DD; vazio = sem validade. */
+  expires: string
+  /** 0 = sem limite. */
+  maxFavorites: number
+  allowDownload: boolean
+}
+
+export const DEFAULT_GALLERY: GalleryOptions = {
+  title: '',
+  studio: '',
+  message: 'Toque no coração das fotos que você mais gostou. Quando terminar, envie a sua seleção.',
+  password: '',
+  expires: '',
+  maxFavorites: 0,
+  allowDownload: false,
+}
+
+export interface GalleryPhoto {
+  /** Identificador curto da foto no catálogo. */
+  id: string
+  file: string
+  name: string
+}
+
+export const shortId = (a: Pick<AssetMeta, 'id'>) => a.id.replace(/-/g, '').slice(0, 10)
+
+export interface Selection {
+  /** Identificador da galeria. */
+  g: string
+  fav: string[]
+  notes: Record<string, string>
+}
+
+const PREFIX = 'LYS-SELECAO:'
+
+function b64encode(s: string): string {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(s)))
+}
+function b64decode(s: string): string {
+  return new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)))
+}
+
+export function encodeSelection(sel: Selection): string {
+  return PREFIX + b64encode(JSON.stringify(sel))
+}
+
+/** Lê o código que o cliente enviou (aceita o texto da mensagem inteira, com o código no meio). */
+export function decodeSelection(text: string): Selection | undefined {
+  const m = text.match(/LYS-SELECAO:([A-Za-z0-9+/=]+)/)
+  if (!m) return undefined
+  try {
+    const v = JSON.parse(b64decode(m[1]))
+    if (typeof v?.g !== 'string' || !Array.isArray(v.fav)) return undefined
+    return { g: v.g, fav: v.fav.map(String), notes: typeof v.notes === 'object' && v.notes ? v.notes : {} }
+  } catch {
+    return undefined
+  }
+}
+
+async function sha256Hex(s: string): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+
+/** Página da galeria, autocontida (estilos e script embutidos, sem nada de fora). */
+export async function galleryHtml(id: string, opt: GalleryOptions, photos: GalleryPhoto[]): Promise<string> {
+  const data = {
+    id,
+    title: opt.title || 'Galeria',
+    studio: opt.studio,
+    message: opt.message,
+    pass: opt.password ? await sha256Hex(`${id}:${opt.password}`) : '',
+    expires: opt.expires,
+    max: opt.maxFavorites,
+    download: opt.allowDownload,
+    photos: photos.map((p) => [p.id, p.file, p.name]),
+  }
+  const json = JSON.stringify(data).replace(/</g, '\\u003c')
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${esc(data.title)}</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#101317;color:#eef1f4;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:48px 20px 24px;text-align:center}h1{font-weight:600;font-size:clamp(26px,5vw,44px);margin:0 0 6px;letter-spacing:-.01em}
+.studio{color:#9aa6b2;letter-spacing:.18em;text-transform:uppercase;font-size:12px}.msg{max-width:560px;margin:14px auto 0;color:#c2cad3}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 14px;background:rgba(16,19,23,.86);backdrop-filter:blur(12px);border-bottom:1px solid #222a33}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:999px;border:1px solid #2c3640;background:#182029;padding:8px 16px;min-height:40px}
+button.on{background:#f2c9c4;color:#2a1615;border-color:transparent}button.primary{background:#8fd8f7;color:#08222e;border-color:transparent;font-weight:600}
+.count{color:#9aa6b2}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46vw,260px),1fr));gap:8px;padding:12px;max-width:1500px;margin:0 auto}
+figure{margin:0;position:relative;aspect-ratio:3/2;background:#1a2129;border-radius:6px;overflow:hidden;cursor:zoom-in}
+figure img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s}figure:hover img{transform:scale(1.02)}
+.heart{position:absolute;right:8px;bottom:8px;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);border:0;font-size:20px;line-height:1}
+.heart.on{background:#f2c9c4;color:#b3261e}.noted::after{content:"✎";position:absolute;left:10px;bottom:10px;font-size:14px;background:rgba(0,0,0,.5);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+.lb{position:fixed;inset:0;z-index:10;background:rgba(6,8,10,.96);display:none;flex-direction:column}.lb.open{display:flex}
+.lb .img{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:8px}.lb img{max-width:100%;max-height:100%;object-fit:contain}
+.lb .tools{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px}
+.lb textarea{width:min(560px,92vw);min-height:44px;background:#141a20;color:inherit;border:1px solid #2c3640;border-radius:12px;padding:10px;font:inherit}
+.nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;padding:0;border-radius:50%;background:rgba(0,0,0,.5)}.prev{left:10px}.next{right:10px}
+.gate{position:fixed;inset:0;display:grid;place-items:center;background:#101317;z-index:20}.gate form{display:flex;flex-direction:column;gap:12px;width:min(340px,88vw);text-align:center}
+.gate input{min-height:44px;border-radius:12px;border:1px solid #2c3640;background:#141a20;color:inherit;padding:0 12px;font:inherit}
+.send{position:fixed;inset:0;z-index:30;background:rgba(6,8,10,.9);display:none;place-items:center}.send.open{display:grid}
+.card{background:#151b21;border:1px solid #27313b;border-radius:18px;padding:22px;width:min(560px,92vw);display:flex;flex-direction:column;gap:12px}
+.card code{display:block;word-break:break-all;background:#0d1115;border-radius:10px;padding:10px;font-size:12px;max-height:120px;overflow:auto;color:#9fd9f2}
+.row{display:flex;gap:8px;flex-wrap:wrap}.muted{color:#9aa6b2;font-size:13px}footer{text-align:center;color:#6b7783;font-size:12px;padding:30px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script id="data" type="application/json">${json}</script>
+<script>
+(function(){
+var D=JSON.parse(document.getElementById('data').textContent);
+var KEY='lys-galeria:'+D.id;var st={fav:{},notes:{}};try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+function save(){localStorage.setItem(KEY,JSON.stringify(st))}
+var app=document.getElementById('app');
+function el(t,a,c){var e=document.createElement(t);if(a)for(var k in a){if(k==='text')e.textContent=a[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k])}(c||[]).forEach(function(x){e.appendChild(x)});return e}
+if(D.expires&&new Date(D.expires+'T23:59:59')<new Date()){app.appendChild(el('div',{class:'gate'},[el('div',{},[el('h1',{text:D.title}),el('p',{class:'muted',text:'Esta galeria expirou. Fale com o fotógrafo para reabrir.'})])]));return}
+function sha(s){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(function(h){return Array.from(new Uint8Array(h)).map(function(b){return b.toString(16).padStart(2,'0')}).join('')})}
+if(D.pass&&sessionStorage.getItem(KEY+':ok')!=='1'){
+  var inp=el('input',{type:'password',placeholder:'Senha da galeria','aria-label':'Senha da galeria',autofocus:''});var err=el('p',{class:'muted'});
+  var f=el('form',{onsubmit:function(e){e.preventDefault();sha(D.id+':'+inp.value).then(function(h){if(h===D.pass){sessionStorage.setItem(KEY+':ok','1');gate.remove();start()}else err.textContent='Senha incorreta.'})}},[el('h1',{text:D.title}),el('p',{class:'muted',text:'Digite a senha que o fotógrafo enviou.'}),inp,el('button',{class:'primary',type:'submit',text:'Entrar'}),err]);
+  var gate=el('div',{class:'gate'},[f]);app.appendChild(gate);return}
+start();
+function start(){
+var only=false,cur=-1;
+var count=el('span',{class:'count'});
+var onlyBtn=el('button',{title:'Mostrar só as fotos que você marcou',onclick:function(){only=!only;onlyBtn.classList.toggle('on',only);render()}},[document.createTextNode('Só favoritas')]);
+var sendBtn=el('button',{class:'primary',title:'Gera a sua seleção para enviar ao fotógrafo',onclick:openSend},[document.createTextNode('Enviar minha seleção')]);
+app.appendChild(el('header',{},[el('div',{class:'studio',text:D.studio||''}),el('h1',{text:D.title}),el('p',{class:'msg',text:D.message||''})]));
+app.appendChild(el('div',{class:'bar'},[count,onlyBtn,sendBtn]));
+var grid=el('main');app.appendChild(grid);
+app.appendChild(el('footer',{text:'Galeria feita com LYS EDIT'}));
+var figs=D.photos.map(function(p,i){
+  var h=el('button',{class:'heart','aria-label':'Favoritar '+p[2],title:'Marcar como favorita',onclick:function(e){e.stopPropagation();toggle(p[0])}},[document.createTextNode('♡')]);
+  var f=el('figure',{onclick:function(){openLb(i)}},[el('img',{src:p[1],alt:p[2],loading:'lazy'}),h]);f._h=h;f._id=p[0];grid.appendChild(f);return f});
+function nfav(){return Object.keys(st.fav).filter(function(k){return st.fav[k]}).length}
+function toggle(id){if(!st.fav[id]&&D.max&&nfav()>=D.max){alert('Você pode escolher até '+D.max+' fotos. Desmarque alguma para trocar.');return}st.fav[id]=!st.fav[id];save();render()}
+function render(){figs.forEach(function(f){var on=!!st.fav[f._id];f._h.classList.toggle('on',on);f._h.textContent=on?'♥':'♡';f.classList.toggle('noted',!!st.notes[f._id]);f.style.display=only&&!on?'none':''});
+  count.textContent=nfav()+(D.max?' de '+D.max:'')+' favoritas · '+D.photos.length+' fotos';if(cur>=0)lbSync()}
+var lbImg=el('img',{alt:''});var lbHeart=el('button',{title:'Marcar como favorita',onclick:function(){toggle(D.photos[cur][0])}});
+var note=el('textarea',{placeholder:'Comentário para o fotógrafo (ex.: clarear, recortar, preto e branco)','aria-label':'Comentário para o fotógrafo',oninput:function(){var id=D.photos[cur][0];if(note.value.trim())st.notes[id]=note.value;else delete st.notes[id];save()}});
+var dl=el('a',{class:'muted',download:'',title:'Baixar esta foto'},[document.createTextNode('Baixar')]);
+var lb=el('div',{class:'lb',role:'dialog','aria-label':'Foto ampliada'},[el('div',{class:'img'},[lbImg]),
+  el('button',{class:'nav prev','aria-label':'Foto anterior',onclick:function(){go(-1)}},[document.createTextNode('‹')]),el('button',{class:'nav next','aria-label':'Próxima foto',onclick:function(){go(1)}},[document.createTextNode('›')]),
+  el('div',{class:'tools'},[lbHeart,note].concat(D.download?[dl]:[]).concat([el('button',{title:'Fechar (Esc)',onclick:closeLb},[document.createTextNode('Fechar')])]))]);
+app.appendChild(lb);
+function lbSync(){var p=D.photos[cur];lbImg.src=p[1];lbImg.alt=p[2];var on=!!st.fav[p[0]];lbHeart.textContent=on?'♥ Favorita':'♡ Favoritar';lbHeart.classList.toggle('on',on);if(document.activeElement!==note)note.value=st.notes[p[0]]||'';dl.href=p[1]}
+function openLb(i){cur=i;lb.classList.add('open');lbSync()}function closeLb(){cur=-1;lb.classList.remove('open')}
+function go(d){var n=D.photos.length;for(var k=1;k<=n;k++){var j=(cur+d*k+n)%n;if(!only||st.fav[D.photos[j][0]]){cur=j;break}}lbSync()}
+document.addEventListener('keydown',function(e){if(cur<0||e.target===note)return;if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape')closeLb();else if(e.key===' '||e.key==='f'){e.preventDefault();toggle(D.photos[cur][0])}});
+var code=el('code');var copied=el('span',{class:'muted'});
+var send=el('div',{class:'send'},[el('div',{class:'card'},[el('h2',{text:'Sua seleção'}),el('p',{class:'muted',text:'Copie o código abaixo e envie para o fotógrafo por WhatsApp ou e-mail. Ele traz as suas favoritas e comentários.'}),code,
+  el('div',{class:'row'},[el('button',{class:'primary',onclick:function(){navigator.clipboard.writeText(msg()).then(function(){copied.textContent='Copiado!'},function(){copied.textContent='Selecione o código e copie.'})}},[document.createTextNode('Copiar')]),
+    el('button',{onclick:function(){window.open('https://wa.me/?text='+encodeURIComponent(msg()),'_blank')}},[document.createTextNode('Enviar por WhatsApp')]),
+    el('button',{onclick:function(){location.href='mailto:?subject='+encodeURIComponent('Seleção: '+D.title)+'&body='+encodeURIComponent(msg())}},[document.createTextNode('Enviar por e-mail')]),
+    el('button',{onclick:function(){send.classList.remove('open')}},[document.createTextNode('Voltar')])]),copied])]);
+app.appendChild(send);
+function selCode(){var fav=Object.keys(st.fav).filter(function(k){return st.fav[k]});var notes={};Object.keys(st.notes).forEach(function(k){notes[k]=st.notes[k]});
+  var j=JSON.stringify({g:D.id,fav:fav,notes:notes});return 'LYS-SELECAO:'+btoa(String.fromCharCode.apply(null,Array.from(new TextEncoder().encode(j))))}
+function msg(){return 'Minha seleção da galeria "'+D.title+'" ('+nfav()+' fotos): '+selCode()}
+function openSend(){code.textContent=selCode();copied.textContent='';send.classList.add('open')}
+render()}
+})();
+</script>
+</body>
+</html>`
+}
+
+/**
+ * Aplica a seleção do cliente no catálogo: marca as favoritas (e, se pedido, como escolhidas)
+ * e guarda os comentários. Devolve quantas fotos foram encontradas.
+ */
+export function applySelection(assets: AssetMeta[], sel: Selection, markPick: boolean): { assets: AssetMeta[]; found: number; missing: number } {
+  const fav = new Set(sel.fav)
+  const noted = new Set(Object.keys(sel.notes))
+  const known = new Set<string>()
+  const at = Date.now()
+  const next = assets.map((a) => {
+    const sid = shortId(a)
+    if (!fav.has(sid) && !noted.has(sid)) {
+      // Fotos desta galeria que o cliente não marcou perdem a marca anterior.
+      return a.client?.gallery === sel.g ? { ...a, client: { ...a.client, fav: false, note: undefined, at } } : a
+    }
+    known.add(sid)
+    return {
+      ...a,
+      flag: markPick && fav.has(sid) ? ('pick' as const) : a.flag,
+      client: { gallery: sel.g, fav: fav.has(sid), note: sel.notes[sid], at },
+    }
+  })
+  const missing = [...fav].filter((id) => !known.has(id)).length
+  return { assets: next, found: known.size, missing }
+}
+
+/** Envolve o destino da exportação: guarda as fotos e, no fim, grava o index.html da galeria. */
+export function gallerySink(inner: ExportSink, id: string, opt: GalleryOptions): ExportSink & { photos: GalleryPhoto[] } {
+  const photos: GalleryPhoto[] = []
+  return {
+    label: inner.label,
+    photos,
+    async write(name, data, asset) {
+      await inner.write(name, data, asset)
+      if (asset) photos.push({ id: shortId(asset), file: encodeURIComponent(name), name: asset.name })
+    },
+    async close() {
+      if (photos.length) await inner.write('index.html', new Blob([await galleryHtml(id, opt, photos)], { type: 'text/html' }))
+      await inner.close()
+    },
+  }
+}

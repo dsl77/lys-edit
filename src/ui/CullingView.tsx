@@ -1,4 +1,4 @@
-import { Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
+import { Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
@@ -9,8 +9,9 @@ import { viewableBlob } from '../core/source'
 import { groupSizes, suggestFlag } from '../core/suggest'
 import type { AssetMeta, Flag } from '../core/types'
 import { useThumb } from './useThumb'
+import { applySelection, decodeSelection } from '../core/gallery'
 
-type Filter = 'todas' | 'escolhidas' | 'rejeitadas' | 'sugeridas' | 'problemas' | 'olhos' | 'sem-marca'
+type Filter = 'todas' | 'escolhidas' | 'rejeitadas' | 'sugeridas' | 'problemas' | 'olhos' | 'sem-marca' | 'cliente'
 
 const FILTERS: [Filter, string][] = [
   ['todas', 'Todas'],
@@ -20,6 +21,7 @@ const FILTERS: [Filter, string][] = [
   ['problemas', 'Com problemas'],
   ['olhos', 'Olhos fechados'],
   ['rejeitadas', 'Rejeitadas'],
+  ['cliente', 'Favoritas do cliente'],
 ]
 
 
@@ -44,6 +46,11 @@ function Cell({ asset, active, selected, missing, onClick, onOpen }: { asset: As
         {missing && (
           <span className="badge issue" title={asset.path}>
             <Unlink size={11} /> Arquivo fora do lugar
+          </span>
+        )}
+        {asset.client?.fav && (
+          <span className="badge client" title={asset.client.note ? `Comentário do cliente: ${asset.client.note}` : 'Favorita do cliente'}>
+            <Heart size={11} fill="currentColor" /> Cliente{asset.client.note ? <MessageSquare size={11} /> : null}
           </span>
         )}
         {asset.bestInGroup && (
@@ -131,6 +138,19 @@ export function CullingView({ api }: { api: CatalogApi }) {
   const [loupe, setLoupe] = useState(false)
   const [thumbSize, setThumbSize] = useState(180)
   const [undoFlags, setUndoFlags] = useState<Map<string, Flag>>()
+  const [clientOpen, setClientOpen] = useState(false)
+  const [clientCode, setClientCode] = useState('')
+  const [clientPick, setClientPick] = useState(true)
+  const sel = useMemo(() => decodeSelection(clientCode), [clientCode])
+  const applyClient = () => {
+    if (!sel) return
+    const r = applySelection(assets, sel, clientPick)
+    setAssets(r.assets)
+    setClientOpen(false)
+    setClientCode('')
+    setFilter('cliente')
+    notify(`Seleção do cliente aplicada: ${r.found} ${r.found === 1 ? 'foto marcada' : 'fotos marcadas'}${r.missing ? `, ${r.missing} não encontradas neste catálogo` : ''}.`)
+  }
   const sizes = useMemo(() => groupSizes(assets), [assets])
 
   const matches = (a: AssetMeta, filter: Filter) => {
@@ -145,6 +165,8 @@ export function CullingView({ api }: { api: CatalogApi }) {
           return !!a.analysis?.issues.length
         case 'olhos':
           return !!a.analysis?.issues.includes('Olhos fechados')
+        case 'cliente':
+          return !!a.client?.fav
         case 'sugeridas':
           return suggestFlag(a, sizes.get(a.groupId ?? '') ?? 1) === 'pick'
         default:
@@ -320,10 +342,33 @@ export function CullingView({ api }: { api: CatalogApi }) {
               {faceProgress ? `Analisando rostos ${faceProgress[0]}/${faceProgress[1]}…` : `Analisar rostos (${missingFaces})`}
             </button>
           )}
+          <button className="btn" aria-pressed={clientOpen} onClick={() => setClientOpen((v) => !v)}>
+            <Heart size={16} /> Seleção do cliente
+          </button>
           <button className="btn primary" onClick={acceptSuggestions} title="Aplica as sugestões da IA às fotos visíveis (ou às selecionadas)">
             <Sparkles size={16} /> Aceitar sugestões da IA
           </button>
         </div>
+        {clientOpen && (
+          <div className="glass panel client-box" style={{ flex: '0 0 auto' }}>
+            <h3 style={{ margin: 0 }}>
+              <Heart size={13} /> Seleção do cliente
+            </h3>
+            <span className="quiet">Cole aqui a mensagem que o cliente enviou pela galeria (com o código LYS-SELECAO). As favoritas ganham a marca "Cliente" e os comentários aparecem na análise da foto.</span>
+            <textarea aria-label="Código da seleção do cliente" placeholder="Minha seleção da galeria… LYS-SELECAO:…" value={clientCode} onChange={(e) => setClientCode(e.target.value)} />
+            <div className="row">
+              <label className="row quiet">
+                <input type="checkbox" checked={clientPick} onChange={(e) => setClientPick(e.target.checked)} /> Marcar as favoritas como escolhidas
+              </label>
+              <span className="spacer" />
+              {clientCode && !sel && <span className="quiet" style={{ color: 'var(--warn)' }}>Código não reconhecido.</span>}
+              {sel && <span className="quiet">{sel.fav.length} favoritas, {Object.keys(sel.notes).length} comentários.</span>}
+              <button className="btn primary" disabled={!sel} onClick={applyClient}>
+                Aplicar seleção
+              </button>
+            </div>
+          </div>
+        )}
         {loupe && active ? (
           <Loupe asset={active} />
         ) : (
@@ -344,6 +389,12 @@ export function CullingView({ api }: { api: CatalogApi }) {
               {active.width} × {active.height} · {new Date(active.capturedAt).toLocaleString('pt-BR')}
               {groupMates.length > 1 && ` · grupo de ${groupMates.length}`}
             </div>
+            {active.client?.fav && (
+              <div className="client-note">
+                <Heart size={13} fill="currentColor" /> Favorita do cliente
+                {active.client.note && <q>{active.client.note}</q>}
+              </div>
+            )}
             {active.path && (
               <div className="quiet" style={{ wordBreak: 'break-all' }} title="Local do original">
                 {active.path}

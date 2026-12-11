@@ -108,7 +108,7 @@ export class ExportJob {
           ctx.drawImage(canvas, 0, 0, final.width, final.height)
           if (settings.watermark.trim()) drawWatermark(ctx, final.width, final.height, settings.watermark, settings.watermarkOpacity)
           const result = await final.convertToBlob({ type: settings.format, quality: settings.quality / 100 })
-          await sink.write(buildFileName(settings.nameTemplate, asset, i + 1, settings.format, used), result)
+          await sink.write(buildFileName(settings.nameTemplate, asset, i + 1, settings.format, used), result, asset)
           files++
           if (i % 5 === 0 || i === assets.length - 1) {
             const prev = await scaledPreview(final)
@@ -136,7 +136,7 @@ export class ExportJob {
 /** Destino da exportação: uma pasta do computador ou arquivos ZIP baixados em partes. */
 export interface ExportSink {
   label: string
-  write(name: string, data: Blob): Promise<void>
+  write(name: string, data: Blob, asset?: AssetMeta): Promise<void>
   close(): Promise<void>
 }
 

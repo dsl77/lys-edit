@@ -159,6 +159,8 @@ export interface AssetMeta {
   analysis?: Analysis
   /** Rostos detectados pela IA; `undefined` = ainda não analisada, [] = nenhum rosto. */
   faces?: FaceInfo[]
+  /** Escolha do cliente na galeria: favorita e comentário. */
+  client?: { gallery: string; fav: boolean; note?: string; at: number }
   adjustments: Adjustments
   history: HistoryEntry[]
   historyIndex: number

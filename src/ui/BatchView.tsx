@@ -6,6 +6,7 @@ import { canWriteToFolder, DEFAULT_EXPORT, ExportJob, folderSink, formatDuration
 import { pushHistory } from '../core/history'
 import { useThumb } from './useThumb'
 import { AutoEditSection } from './AutoEditSection'
+import { GallerySection } from './GallerySection'
 import { desktopFolderSink, isDesktop } from '../core/desktop'
 
 function MosaicItem({ id }: { id: string }) {
@@ -207,6 +208,23 @@ export function BatchView({ api }: { api: CatalogApi }) {
             </button>
             <span className="quiet">Lotes grandes em ZIP são divididos em partes de 100 fotos.</span>
           </div>
+        )}
+        {!running && (
+          <>
+            <div className="divider" />
+            <GallerySection
+              api={api}
+              targets={targets}
+              watermark={{ text: settings.watermark, opacity: settings.watermarkOpacity }}
+              download={download}
+              onJob={(j, s, label) => {
+                if (j) jobRef.current = j
+                else jobRef.current = null
+                if (s) setJob(s)
+                if (label) setDestination(label)
+              }}
+            />
+          </>
         )}
         <div className="divider" />
         <h3>
