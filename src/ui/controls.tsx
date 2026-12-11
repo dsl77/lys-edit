@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 export function Slider({
   label,
@@ -24,7 +24,7 @@ export function Slider({
   /** Trilho colorido: matiz, temperatura ou tint. */
   track?: 'hue' | 'temp' | 'tint'
 }) {
-  const id = `s-${label.replace(/\W+/g, '-')}-${min}-${max}`
+  const id = useId()
   // O trecho aceso vai do ponto neutro até o valor atual.
   const pos = (v: number) => `${(((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 100).toFixed(2)}%`
   const origin = Math.max(min, Math.min(max, defaultValue))

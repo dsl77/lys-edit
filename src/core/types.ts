@@ -39,6 +39,39 @@ export interface Adjustments {
   // Efeitos
   vignette: number // -100..100
   bgBlur: number // 0..100, desfoque de fundo (recorte de pessoa)
+  /** Ajustes locais (até 4): gradiente, radial ou pincel, cada um com seus próprios ajustes. */
+  locals: LocalAdjustment[]
+}
+
+export type LocalKind = 'linear' | 'radial' | 'brush'
+
+/** Um traço de pincel, em coordenadas normalizadas (0..1) da foto. */
+export interface Stroke {
+  pts: number[]
+  /** Diâmetro relativo à largura da foto. */
+  size: number
+  erase: boolean
+}
+
+export interface LocalAdjustment {
+  id: string
+  kind: LocalKind
+  /** Gradiente: efeito pleno em (x1,y1) e nenhum em (x2,y2). Radial: centro (x1,y1), raios rx/ry. */
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  rx: number
+  ry: number
+  feather: number // 0..100
+  invert: boolean
+  strokes: Stroke[]
+  exposure: number // -3..3 EV
+  contrast: number // -100..100
+  temperature: number
+  tint: number
+  saturation: number
+  sharpen: number // -100..100 (negativo suaviza)
 }
 
 export interface Analysis {

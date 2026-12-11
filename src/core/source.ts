@@ -1,6 +1,7 @@
 import { getOriginal, getThumbnail } from './catalog'
 import { buildExtraMask, buildFaceMask } from './faceMask'
 import { personMask } from './faces'
+import { buildLocalMask } from './localMask'
 import { rawDevelop, rawPreview } from './raw'
 import type { Renderer } from './renderer'
 import type { AssetMeta } from './types'
@@ -16,6 +17,7 @@ export async function loadIntoRenderer(r: Renderer, asset: AssetMeta, maxSide = 
     if (isCurrent()) {
       r.setImageHalf(d.data, d.width, d.height)
       r.setFaceMask(buildFaceMask(asset.faces, d.width, d.height))
+      r.setLocalMask(buildLocalMask(asset.adjustments.locals, d.width, d.height), asset.adjustments.locals?.length ?? 0)
       await loadExtras(r, asset, isCurrent)
     }
     return
@@ -24,6 +26,7 @@ export async function loadIntoRenderer(r: Renderer, asset: AssetMeta, maxSide = 
   if (isCurrent()) {
     r.setImage(bmp, limit)
     r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height))
+    r.setLocalMask(buildLocalMask(asset.adjustments.locals, r.width, r.height), asset.adjustments.locals?.length ?? 0)
   }
   bmp.close()
   if (isCurrent()) await loadExtras(r, asset, isCurrent)

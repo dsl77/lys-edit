@@ -7,7 +7,10 @@ import { Renderer } from '../core/renderer'
 import { autoAdjust, faceLuma } from '../core/auto'
 import { mainFaces } from '../core/faces'
 import { loadExtras, loadIntoRenderer } from '../core/source'
-import { HSL_BANDS, type Adjustments, type AssetMeta } from '../core/types'
+import { buildLocalMask } from '../core/localMask'
+import { LocalOverlay } from './LocalOverlay'
+import { LocalsSection } from './LocalsSection'
+import { HSL_BANDS, type Adjustments, type AssetMeta, type LocalAdjustment } from '../core/types'
 import { Histogram, Slider } from './controls'
 import { useThumb } from './useThumb'
 
@@ -41,6 +44,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>(Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[])
   const [renderMs, setRenderMs] = useState<number>()
   const [maskTick, setMaskTick] = useState(0)
+  const [localId, setLocalId] = useState<string>()
+  const [brush, setBrush] = useState({ size: 30, erase: false })
+  const [showLocal, setShowLocal] = useState(false)
   const [cutting, setCutting] = useState(false)
   const personFor = useRef<string | undefined>(undefined)
 
@@ -50,6 +56,19 @@ export function EditorView({ api }: { api: CatalogApi }) {
   )
   const asset = assets.find((a) => a.id === activeId) ?? strip[0]
   const adj = asset?.adjustments
+
+  // Máscaras dos ajustes locais: só são redesenhadas quando a geometria muda
+  // (mexer na exposição de um ajuste local não refaz a máscara).
+  const localKey = JSON.stringify((adj?.locals ?? []).map((l) => [l.kind, l.x1, l.y1, l.x2, l.y2, l.rx, l.ry, l.feather, l.invert, l.strokes]))
+  const localsRef = useRef(adj?.locals)
+  localsRef.current = adj?.locals
+  useEffect(() => {
+    const r = rendererRef.current
+    if (!ready || !r) return
+    const ls = localsRef.current ?? []
+    r.setLocalMask(buildLocalMask(ls, r.width, r.height), ls.length)
+  }, [ready, localKey])
+
 
   // Cria o renderizador uma vez.
   useEffect(() => {
@@ -91,7 +110,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     if (!ready || !r || !adj) return
     const id = requestAnimationFrame(() => {
       const t0 = performance.now()
-      r.render(before ? defaultAdjustments() : adj, { showMask })
+      r.render(before ? defaultAdjustments() : adj, { showMask, showLocal: showLocal && !!localId })
       setRenderMs(performance.now() - t0)
     })
     // O histograma lê a imagem de volta da GPU: só depois que o controle para de mexer.
@@ -100,7 +119,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       cancelAnimationFrame(id)
       window.clearTimeout(h)
     }
-  }, [ready, adj, before, showMask, maskTick])
+  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey])
 
   // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
   const wantsPerson = (adj?.bgBlur ?? 0) > 0
@@ -142,6 +161,12 @@ export function EditorView({ api }: { api: CatalogApi }) {
     const fl = main ? faceLuma(px, main.box, true) : undefined
     change('Automático', autoAdjust(px, fl))
     notify(main ? 'Ajuste automático feito com base na pele do rosto.' : 'Ajuste automático aplicado.')
+  }
+
+  const selectedLocal = adj?.locals?.find((l) => l.id === localId)
+  const changeLocal = (id: string, patch: Partial<LocalAdjustment>, label: string) => {
+    if (!adj) return
+    change(label, { locals: adj.locals.map((l) => (l.id === id ? { ...l, ...patch } : l)) })
   }
 
   const setArr = (key: 'hslHue' | 'hslSat' | 'hslLum', i: number, v: number) => {
@@ -324,6 +349,15 @@ export function EditorView({ api }: { api: CatalogApi }) {
               prévia em {renderMs.toFixed(1)} ms
             </div>
           )}
+          {ready && !before && selectedLocal && (
+            <LocalOverlay
+              canvas={canvasRef.current}
+              local={selectedLocal}
+              brush={brush}
+              onChange={(patch) => changeLocal(selectedLocal.id, patch, 'Ajuste local: posição')}
+              onStroke={(st) => changeLocal(selectedLocal.id, { strokes: [...selectedLocal.strokes, st] }, 'Pincel')}
+            />
+          )}
           <div className="glass float dock" style={{ bottom: 14, left: '50%', transform: 'translateX(-50%)' }}>
             <button className="btn small" onClick={() => step(-1)} aria-label="Foto anterior" title="Seta esquerda">
               <ChevronLeft size={16} />
@@ -459,6 +493,18 @@ export function EditorView({ api }: { api: CatalogApi }) {
           </>
         )}
 
+        <div className="divider" />
+        <LocalsSection
+          adj={adj}
+          selectedId={localId}
+          onSelect={setLocalId}
+          brush={brush}
+          setBrush={setBrush}
+          showMask={showLocal}
+          setShowMask={setShowLocal}
+          change={change}
+          changeLocal={changeLocal}
+        />
         <div className="divider" />
         <h3>
           <Copy size={13} /> Copiar e sincronizar

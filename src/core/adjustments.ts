@@ -1,4 +1,4 @@
-import type { Adjustments } from './types'
+import type { Adjustments, LocalAdjustment, LocalKind } from './types'
 
 export function defaultAdjustments(): Adjustments {
   return {
@@ -28,12 +28,31 @@ export function defaultAdjustments(): Adjustments {
     blemish: 0,
     vignette: 0,
     bgBlur: 0,
+    locals: [],
   }
 }
 
 export function cloneAdjustments(a: Adjustments): Adjustments {
-  return { ...a, hslHue: [...a.hslHue], hslSat: [...a.hslSat], hslLum: [...a.hslLum] }
+  return {
+    ...a,
+    hslHue: [...a.hslHue],
+    hslSat: [...a.hslSat],
+    hslLum: [...a.hslLum],
+    locals: (a.locals ?? []).map((l) => ({ ...l, strokes: l.strokes.map((s) => ({ ...s, pts: [...s.pts] })) })),
+  }
 }
+
+export const MAX_LOCALS = 4
+
+/** Novo ajuste local com posição inicial sensata para cada tipo. */
+export function newLocal(kind: LocalKind): LocalAdjustment {
+  const base = { id: crypto.randomUUID(), kind, feather: 50, invert: false, strokes: [], exposure: 0, contrast: 0, temperature: 0, tint: 0, saturation: 0, sharpen: 0 }
+  if (kind === 'linear') return { ...base, x1: 0.5, y1: 0.05, x2: 0.5, y2: 0.45, rx: 0, ry: 0 }
+  if (kind === 'radial') return { ...base, x1: 0.5, y1: 0.45, x2: 0, y2: 0, rx: 0.25, ry: 0.3 }
+  return { ...base, x1: 0, y1: 0, x2: 0, y2: 0, rx: 0, ry: 0, feather: 30 }
+}
+
+export const LOCAL_LABELS: Record<LocalKind, string> = { linear: 'Gradiente', radial: 'Radial', brush: 'Pincel' }
 
 /** Grupos de ajustes que podem ser copiados separadamente ao sincronizar. */
 export const ADJUSTMENT_GROUPS = {
@@ -44,6 +63,7 @@ export const ADJUSTMENT_GROUPS = {
   separacao: ['splitShadowHue', 'splitShadowSat', 'splitHighlightHue', 'splitHighlightSat', 'splitBalance'],
   retrato: ['skinSmooth', 'eyes', 'teeth', 'undereye', 'blemish'],
   efeitos: ['vignette', 'bgBlur'],
+  locais: ['locals'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
 
 export type AdjustmentGroup = keyof typeof ADJUSTMENT_GROUPS
@@ -56,6 +76,7 @@ export const GROUP_LABELS: Record<AdjustmentGroup, string> = {
   separacao: 'Separação de tons',
   retrato: 'Retrato',
   efeitos: 'Efeitos',
+  locais: 'Ajustes locais',
 }
 
 /** Extrai apenas os campos dos grupos escolhidos. */

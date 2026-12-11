@@ -23,6 +23,9 @@ uniform float u_eyes, u_teeth;
 uniform sampler2D u_extra; // R olheiras, G pessoa (1) x fundo (0)
 uniform int u_hasExtra;
 uniform float u_undereye, u_blemish, u_bgBlur, u_maxLod;
+uniform sampler2D u_local; // um canal por ajuste local
+uniform int u_nLocal;
+uniform vec4 u_lExp, u_lCon, u_lTemp, u_lTint, u_lSat, u_lSharp;
 uniform vec2 u_texel;
 uniform float u_exposure, u_contrast, u_highlights, u_shadows, u_whites, u_blacks;
 uniform float u_temp, u_tint, u_vibrance, u_saturation, u_sharpen, u_skin, u_vignette;
@@ -92,6 +95,10 @@ void main() {
     }
     src = mix(acc / 9.0, src, smoothstep(0.15, 0.85, person));
   }
+  // Pesos dos ajustes locais neste pixel, já combinados.
+  vec4 lw = u_nLocal > 0 ? texture(u_local, v_uv) : vec4(0.0);
+  float dExp = dot(lw, u_lExp), dCon = dot(lw, u_lCon), dTemp = dot(lw, u_lTemp);
+  float dTint = dot(lw, u_lTint), dSat = dot(lw, u_lSat), dSharp = dot(lw, u_lSharp);
   vec3 s = src;
   float colorSkin = skinMask(src);
   vec4 face = u_hasFace == 1 ? texture(u_face, v_uv) : vec4(0.0);
@@ -139,17 +146,19 @@ void main() {
 
   // Nitidez (máscara de nitidez com 4 vizinhos), menos intensa na pele.
   float eyeAmt = face.g * u_eyes;
-  if (u_sharpen > 0.0 || eyeAmt > 0.0) {
+  float sharpAmt = u_sharpen + dSharp;
+  if (sharpAmt != 0.0 || eyeAmt > 0.0) {
     vec3 n = texture(u_img, v_uv + vec2(u_texel.x, 0.0)).rgb + texture(u_img, v_uv - vec2(u_texel.x, 0.0)).rgb
            + texture(u_img, v_uv + vec2(0.0, u_texel.y)).rgb + texture(u_img, v_uv - vec2(0.0, u_texel.y)).rgb;
     vec3 detail = src - n * 0.25;
-    s += detail * u_sharpen * 1.6 * (1.0 - 0.6 * mask * step(0.01, u_skin)) * mix(1.0, person, step(0.001, u_bgBlur));
+    s += detail * sharpAmt * 1.6 * (1.0 - 0.6 * mask * step(0.01, u_skin)) * mix(1.0, person, step(0.001, u_bgBlur));
     s += detail * eyeAmt * 2.0; // olhos mais definidos
   }
 
   vec3 lin = toLin(max(s, 0.0)); // sem teto: RAW em ponto flutuante guarda altas luzes acima de 1.0
-  lin *= vec3(1.0 + u_temp * 0.25, 1.0 - u_tint * 0.2, 1.0 - u_temp * 0.25);
-  lin *= exp2(u_exposure);
+  float temp = u_temp + dTemp, tint = u_tint + dTint;
+  lin *= max(vec3(1.0 + temp * 0.25, 1.0 - tint * 0.2, 1.0 - temp * 0.25), 0.0);
+  lin *= exp2(u_exposure + dExp);
 
   vec3 p = pow(max(lin, 0.0), vec3(1.0 / 2.2));
   float L = luma(p);
@@ -158,7 +167,7 @@ void main() {
   nL += u_highlights * 0.28 * smoothstep(0.45, 1.0, L);
   nL += u_whites * 0.18 * smoothstep(0.7, 1.0, L);
   nL += u_blacks * 0.18 * (1.0 - smoothstep(0.0, 0.3, L));
-  float c = u_contrast;
+  float c = clamp(u_contrast + dCon, -1.0, 1.0);
   float sc = nL + c * 0.6 * (smoothstep(0.0, 1.0, nL) - nL) * 2.0;
   nL = mix(nL, sc, step(0.0, c));
   nL = mix(nL, 0.5 + (nL - 0.5) * (1.0 + c * 0.6), 1.0 - step(0.0, c));
@@ -166,7 +175,7 @@ void main() {
 
   vec3 hsl = rgb2hsl(clamp(p, 0.0, 1.0));
   float overflow = max(0.0, max(p.r, max(p.g, p.b)) - 1.0);
-  hsl.y *= 1.0 + u_saturation;
+  hsl.y *= max(0.0, 1.0 + u_saturation + dSat);
   hsl.y *= 1.0 + u_vibrance * (1.0 - hsl.y) * (1.0 - 0.5 * mask);
   float hueDeg = hsl.x * 360.0;
   float dh = 0.0, ds = 0.0, dl = 0.0;
@@ -221,12 +230,17 @@ void main() {
     p = mix(p, vec3(1.0, 0.85, 0.2), face.b * 0.6);
     p = mix(p, vec3(0.7, 0.4, 1.0), extra.r * 0.6);
     p = mix(p, p * 0.35, (1.0 - person) * step(0.001, u_bgBlur));
+  } else if (u_showMask == 2) {
+    // Máscara dos ajustes locais em vermelho, como um papel vegetal sobre a foto.
+    p = mix(p, vec3(1.0, 0.3, 0.2), max(max(lw.r, lw.g), max(lw.b, lw.a)) * 0.55);
   }
   o = vec4(clamp(p, 0.0, 1.0), 1.0);
 }`
 
 export interface RenderOptions {
   showMask?: boolean
+  /** Mostra só a máscara dos ajustes locais. */
+  showLocal?: boolean
 }
 
 export class Renderer {
@@ -236,6 +250,8 @@ export class Renderer {
   private texture: WebGLTexture | null = null
   private faceTex: WebGLTexture | null = null
   private extraTex: WebGLTexture | null = null
+  private localTex: WebGLTexture | null = null
+  private localCount = 0
   private maxLod = 0
   private uniforms = new Map<string, WebGLUniformLocation | null>()
   width = 0
@@ -343,6 +359,26 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   }
 
+  /** Máscaras dos ajustes locais (uma por canal). */
+  setLocalMask(mask: { data: Uint8Array; width: number; height: number } | undefined, count: number) {
+    const gl = this.gl
+    this.localCount = mask ? count : 0
+    if (!mask) {
+      if (this.localTex) gl.deleteTexture(this.localTex)
+      this.localTex = null
+      return
+    }
+    if (!this.localTex) this.localTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.localTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, mask.width, mask.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
   get hasPersonMask() {
     return !!this.extraTex
   }
@@ -403,6 +439,18 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.extraTex)
     gl.uniform1i(this.u('u_extra'), 2)
     gl.uniform1i(this.u('u_hasExtra'), this.extraTex ? 1 : 0)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, this.localTex)
+    gl.uniform1i(this.u('u_local'), 3)
+    gl.uniform1i(this.u('u_nLocal'), this.localTex ? this.localCount : 0)
+    const locals = (a.locals ?? []).slice(0, 4)
+    const vec = (fn: (l: (typeof locals)[number]) => number) => [0, 1, 2, 3].map((i) => (locals[i] ? fn(locals[i]) : 0))
+    gl.uniform4fv(this.u('u_lExp'), vec((l) => l.exposure))
+    gl.uniform4fv(this.u('u_lCon'), vec((l) => l.contrast / 100))
+    gl.uniform4fv(this.u('u_lTemp'), vec((l) => l.temperature / 100))
+    gl.uniform4fv(this.u('u_lTint'), vec((l) => l.tint / 100))
+    gl.uniform4fv(this.u('u_lSat'), vec((l) => l.saturation / 100))
+    gl.uniform4fv(this.u('u_lSharp'), vec((l) => l.sharpen / 100))
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform2f(this.u('u_texel'), 1 / this.width, 1 / this.height)
     const f = (n: string, v: number) => gl.uniform1f(this.u(n), v)
@@ -433,7 +481,7 @@ export class Renderer {
     f('u_splitShadowAmt', a.splitShadowSat / 100)
     f('u_splitHighAmt', a.splitHighlightSat / 100)
     f('u_splitBalance', a.splitBalance / 100)
-    gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : 0)
+    gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : opts.showLocal ? 2 : 0)
     f('u_scale', Math.max(0.5, Math.max(this.width, this.height) / 2048))
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
@@ -474,6 +522,7 @@ export class Renderer {
     if (this.texture) gl.deleteTexture(this.texture)
     if (this.faceTex) gl.deleteTexture(this.faceTex)
     if (this.extraTex) gl.deleteTexture(this.extraTex)
+    if (this.localTex) gl.deleteTexture(this.localTex)
     gl.deleteProgram(this.program)
     gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
