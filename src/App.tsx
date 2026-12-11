@@ -1,3 +1,4 @@
+import { Tooltips } from './ui/Tooltip'
 import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal } from 'lucide-react'
 import { Logo } from './ui/Logo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -168,6 +169,7 @@ export default function App() {
 
   return (
     <div className={`app ${reduceTransparency ? 'reduce-transparency' : ''}`}>
+      <Tooltips />
       <header className="glass topbar">
         <div className="brand" aria-label="LYS EDIT">
           <Logo />

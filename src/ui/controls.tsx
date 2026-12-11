@@ -30,7 +30,7 @@ export function Slider({
   const origin = Math.max(min, Math.min(max, defaultValue))
   const [a, b] = value < origin ? [pos(value), pos(origin)] : [pos(origin), pos(value)]
   return (
-    <div className="slider" onDoubleClick={() => !disabled && onChange(defaultValue)} title="Clique duplo volta ao padrão" style={disabled ? { opacity: 0.45 } : undefined}>
+    <div className="slider" onDoubleClick={() => !disabled && onChange(defaultValue)} style={disabled ? { opacity: 0.45 } : undefined}>
       <label htmlFor={id}>{label}</label>
       <output htmlFor={id} className={value === defaultValue ? 'zero' : undefined} onClick={() => !disabled && onChange(defaultValue)}>
         {format ? format(value) : value > 0 && min < 0 ? `+${value}` : value}

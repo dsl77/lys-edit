@@ -1,0 +1,220 @@
+/** Texto visível de um controle, sem números e contagens: "Escolhidas (12)" → "Escolhidas". */
+export function hintKey(text: string): string {
+  return text
+    .replace(/\(.*?\)/g, '')
+    .replace(/[+-]?\d+([.,]\d+)?\s*(%|EV|px)?/g, '')
+    .replace(/[…:·★]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+/** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
+export const HINTS: Record<string, string> = {
+  "importar": "Trazer fotos do cartão, de pastas ou arquivos para o catálogo.",
+  "selecionar": "Escolher as melhores fotos: estrelas, escolher/rejeitar e sugestões da IA.",
+  "editar": "Ajustar luz, cor, retoque e ajustes locais da foto aberta.",
+  "lote": "Editar várias fotos de uma vez e exportar.",
+  "simples": "Mostra só os controles essenciais. Bom para começar.",
+  "avançado": "Mostra todos os controles de edição.",
+  "técnico": "Mostra tudo, mais dados técnicos como o tempo de prévia.",
+  "reduzir transparência": "Deixa os painéis opacos: mais contraste e menos esforço da placa de vídeo.",
+  "fotosescolhidas": "Quantas fotos há no catálogo e quantas você escolheu.",
+  "escolher fotos": "Abre a janela para escolher arquivos de foto (RAW, JPEG, PNG, WebP, AVIF).",
+  "escolher pasta": "Importa todas as fotos de uma pasta, incluindo subpastas.",
+  "adicionar fotos": "Abre a janela para escolher arquivos de foto. No desktop, as fotos ficam onde estão.",
+  "adicionar pastas": "Importa todas as fotos de uma ou mais pastas. No desktop, as fotos ficam onde estão.",
+  "ir para a seleção": "Vai para a tela Selecionar para escolher as melhores fotos.",
+  "esvaziar catálogo": "Remove todas as fotos do catálogo do LYS. No desktop, os arquivos originais não são apagados.",
+  "copiar para": "Pasta de trabalho para onde as fotos do cartão são copiadas, com conferência de integridade.",
+  "backup em": "Segunda cópia de segurança, conferida, em outro disco.",
+  "nome do ensaio": "Nome usado na subpasta e para identificar este trabalho. Ex.: Casamento Ana e Leo.",
+  "subpasta": "Modelo do nome da subpasta criada para cada importação. {data} e {ensaio} viram a data e o nome do ensaio.",
+  "não copiar": "Não copia: usa as fotos no lugar onde estão.",
+  "sem backup": "Não faz a segunda cópia de segurança.",
+  "parar de observar": "Para de importar sozinho as fotos novas desta pasta.",
+  "observar pasta": "Escolhe uma pasta que o LYS acompanha: fotos novas entram no catálogo sozinhas.",
+  "pastas observadas": "Pastas acompanhadas pelo LYS: fotos novas entram no catálogo sozinhas.",
+  "reconectar foto": "Procura fotos que mudaram de lugar (pelo nome e tamanho) e volta a ligá-las ao catálogo.",
+  "reconectar fotos": "Procura fotos que mudaram de lugar (pelo nome e tamanho) e volta a ligá-las ao catálogo.",
+  "todas": "Mostra todas as fotos.",
+  "escolhidas": "Mostra só as fotos que você escolheu (P).",
+  "rejeitadas": "Mostra só as fotos rejeitadas (X).",
+  "sem marcação": "Mostra as fotos que ainda não foram escolhidas nem rejeitadas.",
+  "com problemas": "Mostra fotos que a análise marcou como desfocadas, estouradas ou escuras.",
+  "olhos fechados": "Mostra fotos em que a IA viu alguém de olhos fechados.",
+  "sugeridas pela ia": "Mostra as fotos que a IA sugere escolher (a melhor de cada sequência).",
+  "aceitar sugestões da ia": "Escolhe e rejeita as fotos conforme a sugestão da IA. Dá para desfazer.",
+  "desfazer sugestões": "Volta as marcações de antes de aceitar as sugestões da IA.",
+  "analisar rostos": "Roda a IA de rostos nas fotos que ainda não foram analisadas (olhos fechados, foco no rosto).",
+  "tamanho das miniaturas": "Aumenta ou diminui as miniaturas da grade.",
+  "escolher p": "Marca a foto como escolhida. Atalho: P.",
+  "escolher": "Marca a foto como escolhida. Atalho: P.",
+  "rejeitar x": "Marca a foto como rejeitada; ela fica fora do lote. Atalho: X.",
+  "rejeitar": "Marca a foto como rejeitada; ela fica fora do lote. Atalho: X.",
+  "estrelas": "Dá de 1 a 5 estrelas à foto. Atalhos: teclas 1 a 5; 0 tira as estrelas.",
+  "antes": "Segure para ver a foto original, sem ajustes. Atalho: segure Y.",
+  "máscaras": "Mostra as áreas que a IA encontrou: pele, olhos, dentes e pessoa. Atalho: M.",
+  "recortes": "Pinta de vermelho as áreas estouradas e de azul as sombras sem detalhe. Atalho: J.",
+  "auto": "Ajuste automático de exposição e cor, expondo pela pele quando há rosto. Atalho: A.",
+  "ajuste automático": "Ajuste automático de exposição e cor, expondo pela pele quando há rosto. Atalho: A.",
+  "foto anterior": "Abre a foto anterior. Atalho: seta para a esquerda.",
+  "próxima foto": "Abre a próxima foto. Atalho: seta para a direita.",
+  "só escolhidas": "Mostra na tira só as fotos que você escolheu.",
+  "desfazer": "Desfaz o último ajuste. Atalho: Ctrl+Z.",
+  "refazer": "Refaz o ajuste desfeito. Atalho: Ctrl+Shift+Z.",
+  "redefinir ajustes": "Volta a foto ao original, sem nenhum ajuste (fica no histórico).",
+  "salvar versão": "Guarda os ajustes atuais com um nome, para comparar ou voltar depois.",
+  "salvar ajustes como preset": "Guarda os ajustes atuais como preset, para aplicar em outras fotos.",
+  "copiar": "Copia os grupos de ajustes marcados acima. Atalho: Ctrl+Shift+C.",
+  "colar": "Cola nesta foto os ajustes copiados. Atalho: Ctrl+Shift+V.",
+  "sincronizar": "Aplica os grupos marcados desta foto em todas as fotos selecionadas na tira.",
+  "balanço de branco": "Inclui temperatura e matiz ao copiar ou sincronizar.",
+  "tom": "Inclui exposição, contraste, altas luzes, sombras, brancos e pretos ao copiar ou sincronizar.",
+  "presença": "Inclui vibração, saturação e nitidez ao copiar ou sincronizar.",
+  "hsl": "Inclui os ajustes de cor por faixa ao copiar ou sincronizar.",
+  "separação de tons": "Inclui a separação de tons ao copiar ou sincronizar.",
+  "retrato": "Inclui o retoque de pele, olhos, dentes, olheiras e imperfeições ao copiar ou sincronizar.",
+  "efeitos": "Inclui vinheta e desfoque de fundo ao copiar ou sincronizar.",
+  "ajustes locais": "Inclui gradientes, radiais e pincéis ao copiar ou sincronizar.",
+  "manchas": "Inclui os pontos de remoção de manchas ao copiar ou sincronizar (útil para sujeira no sensor).",
+  "histograma": "Distribuição dos tons de vermelho, verde e azul, do preto (esquerda) ao branco (direita).",
+  "onda": "Forma de onda: brilho de cada coluna da foto, da esquerda para a direita.",
+  "parade": "Parade RGB: forma de onda separada por canal, para achar dominantes de cor.",
+  "vetor": "Vetorscópio: matiz e saturação das cores. A linha laranja marca os tons de pele.",
+  "mostrar recortes na foto": "Os triângulos acendem quando há recorte. Clique para ver na foto (J).",
+  "matiz": "Aba do HSL: muda o tom de cada faixa de cor (ex.: deixar o verde mais amarelado).",
+  "saturação": "Aba do HSL: deixa cada faixa de cor mais intensa ou mais apagada.",
+  "luminância": "Aba do HSL: clareia ou escurece cada faixa de cor.",
+  "gradiente": "Novo ajuste em degradê, como um filtro graduado (ex.: escurecer o céu).",
+  "radial": "Novo ajuste em elipse, para destacar ou escurecer uma região.",
+  "pincel": "Novo ajuste pintado à mão, só onde você passar o pincel.",
+  "inverter": "Troca a área do ajuste local: passa a agir fora da máscara.",
+  "máscara": "Mostra em vermelho onde o ajuste local age.",
+  "remover ajuste local": "Apaga o ajuste local selecionado.",
+  "apagar": "Alterna o pincel para borracha, que apaga partes da máscara.",
+  "borracha": "Alterna o pincel para borracha, que apaga partes da máscara.",
+  "pincel de manchas": "Liga o pincel para remover manchas, sujeira do sensor e pequenos objetos. Atalho: H.",
+  "concluir": "Desliga o pincel de manchas. Atalho: H.",
+  "corrigir": "Copia a textura de outro lugar e ajusta a luz e a cor ao entorno. Ideal para pele e céu.",
+  "clonar": "Copia exatamente outro lugar da foto, sem ajustar cor. Ideal para bordas e padrões.",
+  "apagar ponto": "Apaga o ponto selecionado. Atalho: Delete.",
+  "apagar todos": "Apaga todos os pontos de remoção de manchas desta foto.",
+  "origem da correção": "De onde a textura é copiada. Arraste para escolher outro lugar.",
+  "ponto corrigido": "Arraste para mover o ponto. Selecionado, mostra a origem tracejada.",
+  "ponto clonado": "Arraste para mover o ponto. Selecionado, mostra a origem tracejada.",
+  "selecionadas": "Usa no lote as fotos selecionadas na grade ou na tira.",
+  "por estrelas": "Usa no lote as fotos com um mínimo de estrelas.",
+  "todas, menos rejeitadas": "Usa no lote todas as fotos que não foram rejeitadas.",
+  "só correção automáticaexposição, balanço de branco e recuperação de luzes, foto a foto.": "Edita cada foto só com a correção automática de luz e cor, sem estilo pessoal.",
+  "aprender meu estiloa partir das fotos que você já editou .": "Cria um estilo a partir das fotos que você editou: o LYS aprende o seu jeito de editar.",
+  "aprender com fotos": "Analisa as fotos editadas e salva o estilo. Leva poucos segundos e não cria arquivos.",
+  "todas as editadas": "Aprende com todas as fotos que você editou no catálogo.",
+  "editadas e selecionadas": "Aprende só com as fotos editadas que estão selecionadas.",
+  "nome do estilo": "Nome para reconhecer o estilo depois. Ex.: Casamento claro.",
+  "intensidade do estilo": "Quanto do seu estilo entra. A correção de luz e cor de cada foto entra sempre.",
+  "mesma luz em fotos da mesma sequência": "Fotos da mesma rajada recebem a mesma exposição e cor, para a galeria não variar.",
+  "retoque de pele e olhos nos retratos": "Aplica o retoque aprendido só nas fotos com rosto.",
+  "refazer fotos que eu já editei": "Ligado, também reedita as fotos que você ajustou à mão. Desligado, elas ficam como estão.",
+  "editar fotos automaticamente": "Edita as fotos do lote com a correção automática e o estilo escolhido.",
+  "desfazer este lote": "Volta as fotos para como estavam antes da última edição automática.",
+  "fechar": "Fecha este painel.",
+  "preset": "Escolha um preset salvo no editor para aplicar no lote.",
+  "aplicar em fotos": "Aplica o preset escolhido em todas as fotos do lote.",
+  "exportar para uma pasta": "Salva as fotos editadas direto numa pasta do computador.",
+  "exportar em zip": "Baixa as fotos editadas num arquivo ZIP (partes de 100 fotos).",
+  "pausar": "Pausa a exportação. Dá para retomar depois.",
+  "retomar": "Continua a exportação pausada.",
+  "cancelar": "Interrompe o trabalho em andamento.",
+  "novo lote": "Limpa o resultado da exportação para montar outro lote.",
+  "formato": "Tipo de arquivo de saída. JPEG para entregar; PNG sem perda; WebP menor para web.",
+  "qualidade": "Qualidade da compressão. 90 é um bom equilíbrio entre qualidade e tamanho.",
+  "lado maior": "Tamanho do lado maior da foto em pixels. 0 mantém o tamanho original.",
+  "original": "Mantém o tamanho original da foto.",
+  "nome dos arquivos": "Modelo do nome dos arquivos. {nome}, {seq}, {data} e {estrelas} são trocados por valores de cada foto.",
+  "marca d'água": "Texto escrito discretamente no canto das fotos exportadas. Vazio, não há marca d'água.",
+  "opacidade": "Quanto a marca d'água aparece: 10% quase invisível, 100% totalmente visível.",
+  "mínimo": "Número mínimo de estrelas para a foto entrar no lote.",
+}
+
+/** Dicas dos controles deslizantes, pelo rótulo. */
+export const SLIDER_HINTS: Record<string, string> = {
+  "temperatura": "Esfria (azul) ou esquenta (amarelo) a foto.",
+  "matiz": "Corrige dominante verde ou magenta.",
+  "exposição": "Clareia ou escurece a foto inteira, em pontos de luz (EV).",
+  "contraste": "Aumenta ou diminui a diferença entre claros e escuros.",
+  "altas luzes": "Recupera (negativo) ou clareia (positivo) as áreas mais claras, como céu e vestido de noiva.",
+  "sombras": "Abre (positivo) ou fecha (negativo) as áreas escuras.",
+  "brancos": "Define o ponto mais claro da foto.",
+  "pretos": "Define o ponto mais escuro da foto.",
+  "vibração": "Intensifica as cores menos saturadas, protegendo os tons de pele.",
+  "saturação": "Intensifica ou apaga todas as cores por igual.",
+  "nitidez": "Realça os detalhes finos. Use com moderação.",
+  "suavizar pele": "Suaviza a pele detectada pela IA, preservando olhos, sobrancelhas e lábios.",
+  "realçar olhos": "Clareia e dá brilho aos olhos detectados pela IA.",
+  "clarear dentes": "Clareia e tira o amarelado dos dentes detectados pela IA.",
+  "suavizar olheiras": "Clareia a área abaixo dos olhos.",
+  "remover imperfeições": "Some com espinhas e manchinhas pequenas da pele.",
+  "vinheta": "Escurece (negativo) ou clareia (positivo) as bordas da foto.",
+  "desfocar fundo": "A IA recorta a pessoa e desfoca o fundo, como uma lente mais aberta.",
+  "sombras intensidade": "Quanto da cor escolhida entra nas sombras.",
+  "sombras matiz": "Cor aplicada nas sombras (separação de tons).",
+  "altas luzes intensidade": "Quanto da cor escolhida entra nas altas luzes.",
+  "altas luzes matiz": "Cor aplicada nas altas luzes (separação de tons).",
+  "equilíbrio": "Define onde termina a cor das sombras e começa a das altas luzes.",
+  "intensidade do estilo": "Quanto do seu estilo entra. A correção de luz e cor de cada foto entra sempre.",
+  "tamanho do pincel": "Tamanho do círculo de correção, em % da largura da foto.",
+  "tamanho": "Tamanho do círculo, em % da largura da foto.",
+  "suavidade da borda": "Deixa a borda mais dura (0) ou mais suave (100), para a correção não aparecer.",
+  "suavidade": "Deixa a borda do ajuste mais dura (0) ou mais suave (100).",
+  "qualidade": "Qualidade da compressão. 90 é um bom equilíbrio entre qualidade e tamanho.",
+  "vermelho": "Ajusta só os tons de vermelho da foto (conforme a aba Matiz, Saturação ou Luminância).",
+  "laranja": "Ajusta só os tons de laranja da foto (conforme a aba Matiz, Saturação ou Luminância).",
+  "amarelo": "Ajusta só os tons de amarelo da foto (conforme a aba Matiz, Saturação ou Luminância).",
+  "verde": "Ajusta só os tons de verde da foto (conforme a aba Matiz, Saturação ou Luminância).",
+  "ciano": "Ajusta só os tons de ciano da foto (conforme a aba Matiz, Saturação ou Luminância).",
+  "azul": "Ajusta só os tons de azul da foto (conforme a aba Matiz, Saturação ou Luminância).",
+  "roxo": "Ajusta só os tons de roxo da foto (conforme a aba Matiz, Saturação ou Luminância).",
+  "magenta": "Ajusta só os tons de magenta da foto (conforme a aba Matiz, Saturação ou Luminância).",
+}
+
+function labelOf(el: Element): string {
+  if (el.classList.contains('slider')) return el.querySelector('label')?.textContent ?? ''
+  const aria = el.getAttribute('aria-label')
+  if (aria) return aria
+  if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
+    const l = el.labels?.[0]?.textContent ?? el.closest('.field')?.querySelector('label')?.textContent ?? el.closest('label')?.textContent
+    if (l) return l
+    if (el instanceof HTMLInputElement && el.placeholder) return el.placeholder
+  }
+  return el.textContent ?? ''
+}
+
+const LOTE_HINTS: Record<string, string> = {
+  escolhidas: 'Usa no lote só as fotos que você escolheu.',
+  selecionadas: 'Usa no lote as fotos selecionadas na grade ou na tira.',
+}
+
+const SHORTCUT = /^(ctrl|shift|seta|segure|delete|[a-z]$|[a-z]:)/i
+
+/** Atalho curto vindo do `title` antigo (ex.: "A", "Ctrl+Z"), para mostrar junto da dica. */
+export function shortcutOf(title: string | null): string | undefined {
+  return title && title.length <= 24 && SHORTCUT.test(title) ? title : undefined
+}
+
+export function hintFor(el: Element): string | undefined {
+  const key = hintKey(labelOf(el))
+  if (el.classList.contains('slider')) {
+    const s = SLIDER_HINTS[key]
+    return s ? `${s} Clique duplo volta ao padrão.` : 'Arraste para ajustar. Clique duplo volta ao padrão.'
+  }
+  if (el.closest('[aria-label="Fila de processamento"]') && LOTE_HINTS[key]) return LOTE_HINTS[key]
+  if (el.closest('.cell')) return 'Clique para selecionar, Ctrl+clique para várias. Enter abre no editor; P escolhe, X rejeita, 1 a 5 dá estrelas.'
+  if (el.closest('.strip')) return 'Clique para abrir esta foto. Ctrl+clique seleciona várias para sincronizar ajustes.'
+  if (el.closest('.list') && el.closest('aside')?.getAttribute('aria-label')?.startsWith('Histórico')) return 'Volta a foto para este passo do histórico.'
+  if (el.closest('.locals-list')) return 'Seleciona este ajuste local para editar ou mover.'
+  if (el.closest('.style-card') && !HINTS[key]) return 'Usa este estilo na edição automática.'
+  return HINTS[key]
+}
+
+if (typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__lysHint = { hintKey, labelOf, HINTS, hintFor: (el: Element) => hintFor(el) }
