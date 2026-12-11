@@ -1,4 +1,4 @@
-import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, Wand2 } from 'lucide-react'
+import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -11,7 +11,9 @@ import { buildLocalMask } from '../core/localMask'
 import { LocalOverlay } from './LocalOverlay'
 import { LocalsSection } from './LocalsSection'
 import { HSL_BANDS, type Adjustments, type AssetMeta, type LocalAdjustment } from '../core/types'
-import { Histogram, Slider } from './controls'
+import { Slider } from './controls'
+import { Scopes } from './Scopes'
+import type { ScopeData, ScopeKind } from '../core/scopes'
 import { useThumb } from './useThumb'
 
 const PREVIEW_MAX = 2560
@@ -37,7 +39,13 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [error, setError] = useState<string>()
   const [before, setBefore] = useState(false)
   const [showMask, setShowMask] = useState(false)
-  const [hist, setHist] = useState<ReturnType<Renderer['histogram']>>()
+  const [scope, setScope] = useState<ScopeData>()
+  const [scopeKind, setScopeKindState] = useState<ScopeKind>(() => (localStorage.getItem('lys:escopo') as ScopeKind) || 'histograma')
+  const setScopeKind = (k: ScopeKind) => {
+    setScopeKindState(k)
+    localStorage.setItem('lys:escopo', k)
+  }
+  const [clip, setClip] = useState(false)
   const [hslTab, setHslTab] = useState<'hslHue' | 'hslSat' | 'hslLum'>('hslHue')
   const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
@@ -110,16 +118,24 @@ export function EditorView({ api }: { api: CatalogApi }) {
     if (!ready || !r || !adj) return
     const id = requestAnimationFrame(() => {
       const t0 = performance.now()
-      r.render(before ? defaultAdjustments() : adj, { showMask, showLocal: showLocal && !!localId })
+      r.render(before ? defaultAdjustments() : adj, { showMask, showLocal: showLocal && !!localId, clip })
       setRenderMs(performance.now() - t0)
     })
-    // O histograma lê a imagem de volta da GPU: só depois que o controle para de mexer.
-    const h = window.setTimeout(() => setHist(r.histogram(8)), 160)
+    // Os escopos leem a imagem de volta da GPU: só depois que o controle para de mexer,
+    // e sem o aviso de recorte pintado por cima (renderiza limpo, lê e volta).
+    const h = mode === 'simples'
+      ? 0
+      : window.setTimeout(() => {
+          const opts = { showMask, showLocal: showLocal && !!localId }
+          if (clip) r.render(before ? defaultAdjustments() : adj, opts)
+          setScope(r.scope(scopeKind, 8))
+          if (clip) r.render(before ? defaultAdjustments() : adj, { ...opts, clip })
+        }, 160)
     return () => {
       cancelAnimationFrame(id)
       window.clearTimeout(h)
     }
-  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey])
+  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, scopeKind, mode])
 
   // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
   const wantsPerson = (adj?.bgBlur ?? 0) > 0
@@ -224,6 +240,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'arrowright') step(1)
       else if (!mod && k === 'arrowleft') step(-1)
       else if (!mod && k === 'm') setShowMask((v) => !v)
+      else if (!mod && k === 'j') setClip((v) => !v)
       else if (!mod && k === 'a') runAuto()
       else return
       e.preventDefault()
@@ -368,6 +385,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
             <button className="btn small" aria-pressed={showMask} onClick={() => setShowMask((v) => !v)} title="M">
               <ScanFace size={15} /> Máscaras
             </button>
+            <button className="btn small" aria-pressed={clip} onClick={() => setClip((v) => !v)} title="J: altas luzes estouradas em vermelho, sombras empastadas em azul">
+              <TriangleAlert size={15} /> Recortes
+            </button>
             <button className="btn small" onClick={runAuto} disabled={!ready} title="A">
               <Wand2 size={15} /> Auto
             </button>
@@ -390,7 +410,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       </main>
 
       <aside className="glass panel side-r" aria-label="Ajustes">
-        {!simple && <Histogram data={hist} />}
+        {!simple && <Scopes data={scope} kind={scopeKind} onKind={setScopeKind} clip={clip} onClip={() => setClip((v) => !v)} />}
 
         <details className="section" open>
           <summary>

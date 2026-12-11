@@ -301,3 +301,19 @@ input[type=range]:disabled { cursor: default; }
 .auto-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
 .auto-opts label.row { gap: 8px; cursor: pointer; }
 .col { display: flex; flex-direction: column; }
+
+/* Escopos */
+.scopes { display: flex; flex-direction: column; gap: 8px; }
+.scope-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,0.25); border: 1px solid var(--line); }
+.scope-tab { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; min-height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--quiet); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; padding: 0 4px; }
+.scope-tab:hover { color: var(--text); }
+.scope-tab[aria-selected='true'] { background: rgba(255,255,255,0.09); color: var(--text); box-shadow: 0 1px 0 var(--hi) inset; }
+.scope-wrap { position: relative; }
+.histogram.tall { height: 150px; }
+.histogram.square { width: 220px; height: 220px; margin: 0 auto; border-radius: 50%; }
+.clip-dot { position: absolute; top: 7px; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 9px solid rgba(255,255,255,0.18); }
+.clip-dot.low { left: 8px; }
+.clip-dot.high { right: 8px; }
+.clip-dot.low.on { border-bottom-color: #4d8dff; filter: drop-shadow(0 0 4px #4d8dff); }
+.clip-dot.high.on { border-bottom-color: #ff4d5e; filter: drop-shadow(0 0 4px #ff4d5e); }
+.clip-dot[aria-pressed='true'] { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 2px; }

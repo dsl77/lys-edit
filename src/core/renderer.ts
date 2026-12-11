@@ -1,3 +1,4 @@
+import { computeScope, type HistogramData, type ScopeData, type ScopeKind } from './scopes'
 import { hueToRgb } from './adjustments'
 import type { FaceMask } from './faceMask'
 import type { Adjustments } from './types'
@@ -35,6 +36,7 @@ uniform float u_hslLum[8];
 uniform vec3 u_splitShadow, u_splitHigh;
 uniform float u_splitShadowAmt, u_splitHighAmt, u_splitBalance;
 uniform int u_showMask;
+uniform int u_clip;
 uniform float u_scale; // tamanho relativo a uma prévia de 2048 px, para o retoque parecer igual em qualquer resolução
 
 vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -234,6 +236,12 @@ void main() {
     // Máscara dos ajustes locais em vermelho, como um papel vegetal sobre a foto.
     p = mix(p, vec3(1.0, 0.3, 0.2), max(max(lw.r, lw.g), max(lw.b, lw.a)) * 0.55);
   }
+  if (u_clip == 1) {
+    // Aviso de recorte: vermelho onde algum canal estoura, azul onde tudo vira preto.
+    vec3 c = clamp(p, 0.0, 1.0);
+    if (max(c.r, max(c.g, c.b)) >= 0.998) p = vec3(1.0, 0.15, 0.2);
+    else if (max(c.r, max(c.g, c.b)) <= 0.004) p = vec3(0.15, 0.45, 1.0);
+  }
   o = vec4(clamp(p, 0.0, 1.0), 1.0);
 }`
 
@@ -241,6 +249,8 @@ export interface RenderOptions {
   showMask?: boolean
   /** Mostra só a máscara dos ajustes locais. */
   showLocal?: boolean
+  /** Pinta altas luzes estouradas (vermelho) e sombras empastadas (azul). */
+  clip?: boolean
 }
 
 export class Renderer {
@@ -482,6 +492,7 @@ export class Renderer {
     f('u_splitHighAmt', a.splitHighlightSat / 100)
     f('u_splitBalance', a.splitBalance / 100)
     gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : opts.showLocal ? 2 : 0)
+    gl.uniform1i(this.u('u_clip'), opts.clip ? 1 : 0)
     f('u_scale', Math.max(0.5, Math.max(this.width, this.height) / 2048))
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
@@ -494,27 +505,25 @@ export class Renderer {
     return { data, width: this.width, height: this.height }
   }
 
-  /** Histograma RGB + luminância (256 posições) da última renderização, por amostragem. */
+  /** Leitura da última renderização num buffer reaproveitado: sem alocar dezenas de MB a cada atualização. */
   private readBuf?: Uint8Array
 
-  histogram(step = 4) {
+  private readback() {
     const gl = this.gl
-    // Reaproveita o mesmo buffer: sem alocar dezenas de MB a cada atualização.
     const need = this.width * this.height * 4
     if (!this.readBuf || this.readBuf.length !== need) this.readBuf = new Uint8Array(need)
-    const px = this.readBuf
-    gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, px)
-    const r = new Uint32Array(256)
-    const g = new Uint32Array(256)
-    const b = new Uint32Array(256)
-    const l = new Uint32Array(256)
-    for (let i = 0; i < px.length; i += 4 * step) {
-      r[px[i]]++
-      g[px[i + 1]]++
-      b[px[i + 2]]++
-      l[Math.round(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2])]++
-    }
-    return { r, g, b, l }
+    gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, this.readBuf)
+    return this.readBuf
+  }
+
+  /** Histograma RGB + luminância (256 posições) da última renderização, por amostragem. */
+  histogram(step = 4) {
+    return computeScope('histograma', this.readback(), this.width, this.height, step) as HistogramData
+  }
+
+  /** Escopo pedido (histograma, forma de onda, parade ou vetorscópio) da última renderização. */
+  scope(kind: ScopeKind, step = 8): ScopeData {
+    return computeScope(kind, this.readback(), this.width, this.height, step)
   }
 
   dispose() {
