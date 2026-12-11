@@ -29,6 +29,7 @@ export function defaultAdjustments(): Adjustments {
     vignette: 0,
     bgBlur: 0,
     locals: [],
+    spots: [],
   }
 }
 
@@ -39,6 +40,7 @@ export function cloneAdjustments(a: Adjustments): Adjustments {
     hslSat: [...a.hslSat],
     hslLum: [...a.hslLum],
     locals: (a.locals ?? []).map((l) => ({ ...l, strokes: l.strokes.map((s) => ({ ...s, pts: [...s.pts] })) })),
+    spots: (a.spots ?? []).map((s) => ({ ...s })),
   }
 }
 
@@ -64,6 +66,7 @@ export const ADJUSTMENT_GROUPS = {
   retrato: ['skinSmooth', 'eyes', 'teeth', 'undereye', 'blemish'],
   efeitos: ['vignette', 'bgBlur'],
   locais: ['locals'],
+  manchas: ['spots'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
 
 export type AdjustmentGroup = keyof typeof ADJUSTMENT_GROUPS
@@ -77,6 +80,7 @@ export const GROUP_LABELS: Record<AdjustmentGroup, string> = {
   retrato: 'Retrato',
   efeitos: 'Efeitos',
   locais: 'Ajustes locais',
+  manchas: 'Manchas',
 }
 
 /** Extrai apenas os campos dos grupos escolhidos. */

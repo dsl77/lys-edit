@@ -1,6 +1,7 @@
 import { computeScope, type HistogramData, type ScopeData, type ScopeKind } from './scopes'
 import { hueToRgb } from './adjustments'
 import type { FaceMask } from './faceMask'
+import type { Spot } from './types'
 import type { Adjustments } from './types'
 
 const VERT = `#version 300 es
@@ -9,6 +10,58 @@ out vec2 v_uv;
 void main() {
   v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
   gl_Position = vec4(a_pos, 0.0, 1.0);
+}`
+
+// Passo de retoque de manchas: gera uma cópia da imagem com os pontos corrigidos, que o passo
+// principal usa no lugar do original (assim pele, nitidez e desfoque já veem a foto limpa).
+const HEAL_VERT = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`
+
+const HEAL_FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_img;
+uniform int u_n;
+uniform vec4 u_spot[32]; // x, y, raio (largura), suavidade 0..1
+uniform vec3 u_src[32];  // deslocamento da origem (uv) e modo (1 = corrigir)
+uniform float u_aspect;  // altura / largura
+uniform float u_maxLod;
+uniform float u_width;
+
+vec3 ring(vec2 c, float r, float lod) {
+  vec3 a = vec3(0.0);
+  for (int i = 0; i < 12; i++) {
+    float t = float(i) * 0.523599;
+    a += textureLod(u_img, c + vec2(cos(t), sin(t) / u_aspect) * r * 1.2, lod).rgb;
+  }
+  return a / 12.0;
+}
+
+void main() {
+  vec3 c = textureLod(u_img, v_uv, 0.0).rgb;
+  for (int i = 0; i < 32; i++) {
+    if (i >= u_n) break;
+    vec4 s = u_spot[i];
+    vec2 d = v_uv - s.xy;
+    d.y *= u_aspect;
+    float w = 1.0 - smoothstep(s.z * (1.0 - s.w * 0.9), s.z, length(d));
+    if (w <= 0.0) continue;
+    vec2 off = u_src[i].xy;
+    vec3 col = textureLod(u_img, v_uv + off, 0.0).rgb;
+    if (u_src[i].z > 0.5) {
+      // Corrigir: textura da origem com a luz e a cor do entorno do destino.
+      float lod = clamp(log2(max(1.0, s.z * u_width * 0.6)), 0.0, u_maxLod);
+      col += ring(s.xy, s.z, lod) - ring(s.xy + off, s.z, lod);
+    }
+    c = mix(c, col, w);
+  }
+  o = vec4(max(c, 0.0), 1.0);
 }`
 
 // Pipeline: retoque de pele e nitidez (sRGB) → linear → balanço de branco → exposição
@@ -262,6 +315,12 @@ export class Renderer {
   private extraTex: WebGLTexture | null = null
   private localTex: WebGLTexture | null = null
   private localCount = 0
+  private half = false
+  private healProgram: WebGLProgram | null = null
+  private healTex: WebGLTexture | null = null
+  private healFbo: WebGLFramebuffer | null = null
+  private healKey = ''
+  private healUniforms = new Map<string, WebGLUniformLocation | null>()
   private maxLod = 0
   private uniforms = new Map<string, WebGLUniformLocation | null>()
   width = 0
@@ -293,6 +352,7 @@ export class Renderer {
     const p = gl.createProgram()!
     gl.attachShader(p, compile(gl.VERTEX_SHADER, vs))
     gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs))
+    gl.bindAttribLocation(p, 0, 'a_pos')
     gl.linkProgram(p)
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program')
     return p
@@ -319,6 +379,8 @@ export class Renderer {
       upload = c as unknown as TexImageSource
     }
     if (this.texture) gl.deleteTexture(this.texture)
+    this.clearHeal()
+    this.half = false
     this.texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, this.texture)
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
@@ -416,6 +478,8 @@ export class Renderer {
   setImageHalf(data: Uint16Array, w: number, h: number) {
     const gl = this.gl
     if (this.texture) gl.deleteTexture(this.texture)
+    this.clearHeal()
+    this.half = true
     this.texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, this.texture)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
@@ -433,13 +497,81 @@ export class Renderer {
     this.canvas.height = h
   }
 
+  private clearHeal() {
+    const gl = this.gl
+    if (this.healTex) gl.deleteTexture(this.healTex)
+    if (this.healFbo) gl.deleteFramebuffer(this.healFbo)
+    this.healTex = null
+    this.healFbo = null
+    this.healKey = ''
+  }
+
+  /**
+   * Pontos de retoque da foto atual. Só recalcula quando os pontos mudam; sem pontos,
+   * a cópia é liberada e o passo principal volta a ler o original.
+   */
+  setSpots(spots: Spot[] | undefined) {
+    const list = (spots ?? []).slice(0, 32)
+    const key = list.length ? JSON.stringify(list.map((p) => [p.x, p.y, p.r, p.dx, p.dy, p.mode, p.feather])) : ''
+    if (key === this.healKey && (key === '' || this.healTex)) return
+    if (!list.length || !this.texture) {
+      this.clearHeal()
+      return
+    }
+    const gl = this.gl
+    if (!this.healProgram) this.healProgram = this.link(HEAL_VERT, HEAL_FRAG)
+    const hu = (n: string) => {
+      if (!this.healUniforms.has(n)) this.healUniforms.set(n, gl.getUniformLocation(this.healProgram!, n))
+      return this.healUniforms.get(n) ?? null
+    }
+    if (!this.healTex) {
+      const float = this.half && !!gl.getExtension('EXT_color_buffer_float')
+      this.healTex = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, this.healTex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, float ? gl.RGBA16F : gl.RGBA8, this.width, this.height, 0, gl.RGBA, float ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      this.healFbo = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.healFbo)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.healTex, 0)
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        this.clearHeal()
+        return
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.healFbo)
+    gl.viewport(0, 0, this.width, this.height)
+    gl.useProgram(this.healProgram)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.texture)
+    gl.uniform1i(hu('u_img'), 0)
+    gl.uniform1i(hu('u_n'), list.length)
+    gl.uniform4fv(hu('u_spot'), list.flatMap((p) => [p.x, p.y, p.r, p.feather / 100]))
+    gl.uniform3fv(hu('u_src'), list.flatMap((p) => [p.dx, p.dy, p.mode === 'heal' ? 1 : 0]))
+    gl.uniform1f(hu('u_aspect'), this.height / this.width)
+    gl.uniform1f(hu('u_maxLod'), this.maxLod)
+    gl.uniform1f(hu('u_width'), this.width)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindTexture(gl.TEXTURE_2D, this.healTex)
+    if (this.maxLod > 0) {
+      gl.generateMipmap(gl.TEXTURE_2D)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    }
+    this.healKey = key
+  }
+
   render(a: Adjustments, opts: RenderOptions = {}) {
     const gl = this.gl
     if (!this.texture) return
+    this.setSpots(a.spots)
     gl.viewport(0, 0, this.width, this.height)
     gl.useProgram(this.program)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.texture)
+    gl.bindTexture(gl.TEXTURE_2D, this.healTex ?? this.texture)
     gl.uniform1i(this.u('u_img'), 0)
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, this.faceTex)
@@ -508,7 +640,8 @@ export class Renderer {
   /** Leitura da última renderização num buffer reaproveitado: sem alocar dezenas de MB a cada atualização. */
   private readBuf?: Uint8Array
 
-  private readback() {
+  /** Pixels da última renderização num buffer compartilhado (não guarde: muda na próxima leitura). */
+  readback() {
     const gl = this.gl
     const need = this.width * this.height * 4
     if (!this.readBuf || this.readBuf.length !== need) this.readBuf = new Uint8Array(need)
@@ -532,6 +665,8 @@ export class Renderer {
     if (this.faceTex) gl.deleteTexture(this.faceTex)
     if (this.extraTex) gl.deleteTexture(this.extraTex)
     if (this.localTex) gl.deleteTexture(this.localTex)
+    this.clearHeal()
+    if (this.healProgram) gl.deleteProgram(this.healProgram)
     gl.deleteProgram(this.program)
     gl.getExtension('WEBGL_lose_context')?.loseContext()
   }

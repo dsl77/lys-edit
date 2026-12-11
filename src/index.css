@@ -317,3 +317,11 @@ input[type=range]:disabled { cursor: default; }
 .clip-dot.low.on { border-bottom-color: #4d8dff; filter: drop-shadow(0 0 4px #4d8dff); }
 .clip-dot.high.on { border-bottom-color: #ff4d5e; filter: drop-shadow(0 0 4px #ff4d5e); }
 .clip-dot[aria-pressed='true'] { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+/* Pincel de manchas */
+.spot-overlay { cursor: crosshair; }
+.spot-overlay .spot-dst { fill: rgba(255,255,255,0.04); stroke: rgba(255,255,255,0.75); stroke-width: 1.5; cursor: move; filter: drop-shadow(0 0 2px rgba(0,0,0,0.8)); }
+.spot-overlay .spot.sel .spot-dst { stroke: var(--accent); stroke-width: 2.5; }
+.spot-overlay .spot-src { fill: rgba(143,216,247,0.06); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 4; cursor: move; }
+.spots { display: flex; flex-direction: column; gap: 10px; }
+.spots h3 { display: inline-flex; align-items: center; gap: 6px; }

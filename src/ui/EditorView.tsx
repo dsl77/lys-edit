@@ -10,6 +10,9 @@ import { loadExtras, loadIntoRenderer } from '../core/source'
 import { buildLocalMask } from '../core/localMask'
 import { LocalOverlay } from './LocalOverlay'
 import { LocalsSection } from './LocalsSection'
+import { SpotOverlay, SpotsSection } from './SpotOverlay'
+import { newSpot, pickSource } from '../core/spots'
+import type { Spot } from '../core/types'
 import { HSL_BANDS, type Adjustments, type AssetMeta, type LocalAdjustment } from '../core/types'
 import { Slider } from './controls'
 import { Scopes } from './Scopes'
@@ -53,6 +56,10 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [renderMs, setRenderMs] = useState<number>()
   const [maskTick, setMaskTick] = useState(0)
   const [localId, setLocalId] = useState<string>()
+  const [spotTool, setSpotTool] = useState(false)
+  const [spotSize, setSpotSize] = useState(0.015)
+  const [spotMode, setSpotMode] = useState<Spot['mode']>('heal')
+  const [spotId, setSpotId] = useState<string>()
   const [brush, setBrush] = useState({ size: 30, erase: false })
   const [showLocal, setShowLocal] = useState(false)
   const [cutting, setCutting] = useState(false)
@@ -185,6 +192,26 @@ export function EditorView({ api }: { api: CatalogApi }) {
     change(label, { locals: adj.locals.map((l) => (l.id === id ? { ...l, ...patch } : l)) })
   }
 
+  const spots = adj?.spots ?? []
+  const selectedSpot = spots.find((p) => p.id === spotId)
+  const changeSpot = (id: string, patch: Partial<Spot>, label = 'Mancha: posição') => change(label, { spots: spots.map((p) => (p.id === id ? { ...p, ...patch } : p)) })
+  const removeSpot = (id: string) => {
+    change('Mancha apagada', { spots: spots.filter((p) => p.id !== id) })
+    setSpotId(undefined)
+  }
+  const addSpot = (x: number, y: number) => {
+    const r = rendererRef.current
+    const sp = newSpot(x, y, spotSize, spotMode)
+    if (r) Object.assign(sp, pickSource({ data: r.readback(), width: r.width, height: r.height, flipY: true }, x, y, spotSize))
+    change(spotMode === 'heal' ? 'Mancha corrigida' : 'Mancha clonada', { spots: [...spots, sp] })
+    setSpotId(sp.id)
+  }
+  const toggleSpotTool = (v: boolean) => {
+    setSpotTool(v)
+    if (v) setLocalId(undefined)
+    else setSpotId(undefined)
+  }
+
   const setArr = (key: 'hslHue' | 'hslSat' | 'hslLum', i: number, v: number) => {
     if (!adj) return
     const arr = [...adj[key]]
@@ -241,6 +268,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'arrowleft') step(-1)
       else if (!mod && k === 'm') setShowMask((v) => !v)
       else if (!mod && k === 'j') setClip((v) => !v)
+      else if (!mod && k === 'h') toggleSpotTool(!spotTool)
       else if (!mod && k === 'a') runAuto()
       else return
       e.preventDefault()
@@ -366,7 +394,19 @@ export function EditorView({ api }: { api: CatalogApi }) {
               prévia em {renderMs.toFixed(1)} ms
             </div>
           )}
-          {ready && !before && selectedLocal && (
+          {ready && !before && (spotTool || selectedSpot) && (
+            <SpotOverlay
+              canvas={canvasRef.current}
+              spots={spots}
+              size={spotSize}
+              selectedId={spotId}
+              onSelect={setSpotId}
+              onAdd={addSpot}
+              onChange={(id, patch) => changeSpot(id, patch)}
+              onRemove={removeSpot}
+            />
+          )}
+          {ready && !before && !spotTool && selectedLocal && (
             <LocalOverlay
               canvas={canvasRef.current}
               local={selectedLocal}
@@ -514,10 +554,27 @@ export function EditorView({ api }: { api: CatalogApi }) {
         )}
 
         <div className="divider" />
+        <SpotsSection
+          active={spotTool}
+          setActive={toggleSpotTool}
+          spots={spots}
+          size={spotSize}
+          setSize={setSpotSize}
+          mode={spotMode}
+          setMode={setSpotMode}
+          selected={selectedSpot}
+          onChange={changeSpot}
+          onRemove={removeSpot}
+          onClear={() => change('Manchas apagadas', { spots: [] })}
+        />
+        <div className="divider" />
         <LocalsSection
           adj={adj}
           selectedId={localId}
-          onSelect={setLocalId}
+          onSelect={(id) => {
+            setLocalId(id)
+            if (id) toggleSpotTool(false)
+          }}
           brush={brush}
           setBrush={setBrush}
           showMask={showLocal}

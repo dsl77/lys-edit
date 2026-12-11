@@ -41,6 +41,23 @@ export interface Adjustments {
   bgBlur: number // 0..100, desfoque de fundo (recorte de pessoa)
   /** Ajustes locais (até 4): gradiente, radial ou pincel, cada um com seus próprios ajustes. */
   locals: LocalAdjustment[]
+  /** Remoção de manchas e objetos: pontos corrigidos com textura de outro lugar da foto. */
+  spots: Spot[]
+}
+
+/**
+ * Um ponto de retoque. Coordenadas normalizadas (0..1); raio relativo à largura da foto.
+ * A origem fica em (x + dx, y + dy). "Corrigir" casa a luz e a cor com o entorno; "Clonar" copia igual.
+ */
+export interface Spot {
+  id: string
+  x: number
+  y: number
+  r: number
+  dx: number
+  dy: number
+  mode: 'heal' | 'clone'
+  feather: number // 0..100
 }
 
 export type LocalKind = 'linear' | 'radial' | 'brush'
