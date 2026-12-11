@@ -7,6 +7,7 @@ import { Slider } from './controls'
 import { desktopFolderSink, isDesktop } from '../core/desktop'
 import { DEFAULT_GALLERY, gallerySink, type GalleryOptions } from '../core/gallery'
 import type { AssetMeta } from '../core/types'
+import { currentLang, LANGS, type Lang } from '../i18n'
 
 function loadOpts(): GalleryOptions {
   try {
@@ -111,7 +112,7 @@ export function GallerySection({
     }
     if (!inner) return
     const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
-    const sink = gallerySink(inner, id, { ...opt, title })
+    const sink = gallerySink(inner, id, { ...opt, title, lang: opt.lang ?? currentLang() })
     const settings: ExportSettings = {
       format: 'image/jpeg',
       quality: 85,
@@ -165,6 +166,16 @@ export function GallerySection({
             <option value={1600}>1600 px (mais leve)</option>
             <option value={2048}>2048 px (recomendado)</option>
             <option value={3000}>3000 px (telas grandes)</option>
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="g-lang">Idioma da galeria</label>
+          <select id="g-lang" value={opt.lang ?? currentLang()} onChange={(e) => set('lang', e.target.value as Lang)}>
+            {LANGS.map((l) => (
+              <option key={l.id} value={l.id} data-no-tr>
+                {l.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>

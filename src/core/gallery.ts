@@ -28,6 +28,8 @@ export interface GalleryOptions {
   wmOpacity: number
   wmSize: number
   wmLogo: boolean
+  /** Idioma da página do cliente; vazio segue o idioma da interface. */
+  lang?: 'pt' | 'es' | 'en'
 }
 
 export const DEFAULT_GALLERY: GalleryOptions = {
@@ -96,13 +98,117 @@ async function sha256Hex(s: string): Promise<string> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
+/** Textos da página do cliente em espanhol e inglês (o modelo é escrito em português). */
+const GALLERY_TEXT: Record<'es' | 'en', Record<string, string>> = {
+  es: {
+    "Toque no coração das fotos que você mais gostou. Quando terminar, envie a sua seleção.": "Toca el corazón de las fotos que más te gustaron. Cuando termines, envía tu selección.",
+    " de ": " de ",
+    " favoritas · ": " favoritas · ",
+    " fotos": " fotos",
+    " fotos): ": " fotos): ",
+    " fotos. Desmarque alguma para trocar.": " fotos. Desmarca alguna para cambiar.",
+    "As fotos desta galeria são protegidas pelo fotógrafo.": "Las fotos de esta galería están protegidas por el fotógrafo.",
+    "Baixar esta foto": "Descargar esta foto",
+    "Baixar": "Descargar",
+    "Comentário para o fotógrafo (ex.: clarear, recortar, preto e branco)": "Comentario para el fotógrafo (ej.: aclarar, recortar, blanco y negro)",
+    "Comentário para o fotógrafo": "Comentario para el fotógrafo",
+    "Copiado!": "¡Copiado!",
+    "Copiar": "Copiar",
+    "Copie o código abaixo e envie para o fotógrafo por WhatsApp ou e-mail. Ele traz as suas favoritas e comentários.": "Copia el código de abajo y envíalo al fotógrafo por WhatsApp o e-mail. Lleva tus favoritas y comentarios.",
+    "Digite a senha que o fotógrafo enviou.": "Escribe la contraseña que te envió el fotógrafo.",
+    "Entrar": "Entrar",
+    "Enviar minha seleção": "Enviar mi selección",
+    "Enviar por WhatsApp": "Enviar por WhatsApp",
+    "Enviar por e-mail": "Enviar por e-mail",
+    "Esta galeria expirou. Fale com o fotógrafo para reabrir.": "Esta galería expiró. Habla con el fotógrafo para reabrirla.",
+    "Favoritar ": "Marcar como favorita ",
+    "Fechar (Esc)": "Cerrar (Esc)",
+    "Fechar": "Cerrar",
+    "Foto ampliada": "Foto ampliada",
+    "Foto anterior": "Foto anterior",
+    "Galeria feita com NORVA PRO": "Galería hecha con NORVA PRO",
+    "Gera a sua seleção para enviar ao fotógrafo": "Genera tu selección para enviar al fotógrafo",
+    "Marcar como favorita": "Marcar como favorita",
+    "Minha seleção da galeria \"": "Mi selección de la galería \"",
+    "Mostrar só as fotos que você marcou": "Mostrar solo las fotos que marcaste",
+    "Próxima foto": "Foto siguiente",
+    "Selecione o código e copie.": "Selecciona el código y cópialo.",
+    "Seleção: ": "Selección: ",
+    "Senha da galeria": "Contraseña de la galería",
+    "Senha incorreta.": "Contraseña incorrecta.",
+    "Sua seleção": "Tu selección",
+    "Só favoritas": "Solo favoritas",
+    "Você pode escolher até ": "Puedes elegir hasta ",
+    "Voltar": "Volver",
+    "♡ Favoritar": "♡ Favorita",
+    "♥ Favorita": "♥ Favorita",
+    "Galeria": "Galería",
+  },
+  en: {
+    "Toque no coração das fotos que você mais gostou. Quando terminar, envie a sua seleção.": "Tap the heart on the photos you like most. When you are done, send your selection.",
+    " de ": " of ",
+    " favoritas · ": " favorites · ",
+    " fotos": " photos",
+    " fotos): ": " photos): ",
+    " fotos. Desmarque alguma para trocar.": " photos. Unmark one to swap.",
+    "As fotos desta galeria são protegidas pelo fotógrafo.": "The photos in this gallery are protected by the photographer.",
+    "Baixar esta foto": "Download this photo",
+    "Baixar": "Download",
+    "Comentário para o fotógrafo (ex.: clarear, recortar, preto e branco)": "Note for the photographer (e.g. brighten, crop, black and white)",
+    "Comentário para o fotógrafo": "Note for the photographer",
+    "Copiado!": "Copied!",
+    "Copiar": "Copy",
+    "Copie o código abaixo e envie para o fotógrafo por WhatsApp ou e-mail. Ele traz as suas favoritas e comentários.": "Copy the code below and send it to the photographer by WhatsApp or email. It carries your favorites and notes.",
+    "Digite a senha que o fotógrafo enviou.": "Type the password the photographer sent you.",
+    "Entrar": "Enter",
+    "Enviar minha seleção": "Send my selection",
+    "Enviar por WhatsApp": "Send by WhatsApp",
+    "Enviar por e-mail": "Send by email",
+    "Esta galeria expirou. Fale com o fotógrafo para reabrir.": "This gallery has expired. Ask the photographer to reopen it.",
+    "Favoritar ": "Favorite ",
+    "Fechar (Esc)": "Close (Esc)",
+    "Fechar": "Close",
+    "Foto ampliada": "Enlarged photo",
+    "Foto anterior": "Previous photo",
+    "Galeria feita com NORVA PRO": "Gallery made with NORVA PRO",
+    "Gera a sua seleção para enviar ao fotógrafo": "Creates your selection to send to the photographer",
+    "Marcar como favorita": "Mark as favorite",
+    "Minha seleção da galeria \"": "My selection from the gallery \"",
+    "Mostrar só as fotos que você marcou": "Show only the photos you marked",
+    "Próxima foto": "Next photo",
+    "Selecione o código e copie.": "Select the code and copy it.",
+    "Seleção: ": "Selection: ",
+    "Senha da galeria": "Gallery password",
+    "Senha incorreta.": "Wrong password.",
+    "Sua seleção": "Your selection",
+    "Só favoritas": "Favorites only",
+    "Você pode escolher até ": "You can pick up to ",
+    "Voltar": "Back",
+    "♡ Favoritar": "♡ Favorite",
+    "♥ Favorita": "♥ Favorite",
+    "Galeria": "Gallery",
+  },
+}
+
+/** Troca os textos fixos do modelo (só os literais entre aspas simples) pelo idioma pedido. */
+export function localizeGallery(html: string, lang: 'pt' | 'es' | 'en'): string {
+  if (lang === 'pt') return html
+  const t = GALLERY_TEXT[lang]
+  return html.replace(/'([^'\n]*)'/g, (m, s: string) => (s in t ? `'${t[s].replace(/'/g, "\\'")}'` : m)).replace('<html lang="pt-BR">', `<html lang="${lang}">`)
+}
+
+export function galleryText(s: string, lang: 'pt' | 'es' | 'en'): string {
+  return lang === 'pt' ? s : (GALLERY_TEXT[lang][s] ?? s)
+}
+
 /** Página da galeria, autocontida (estilos e script embutidos, sem nada de fora). */
 export async function galleryHtml(id: string, opt: GalleryOptions, photos: GalleryPhoto[]): Promise<string> {
+  const lang = opt.lang ?? 'pt'
   const data = {
     id,
-    title: opt.title || 'Galeria',
+    title: opt.title || galleryText('Galeria', lang),
     studio: opt.studio,
-    message: opt.message,
+    message: opt.message === DEFAULT_GALLERY.message ? galleryText(opt.message, lang) : opt.message,
     pass: opt.password ? await sha256Hex(`${id}:${opt.password}`) : '',
     expires: opt.expires,
     max: opt.maxFavorites,
@@ -110,13 +216,13 @@ export async function galleryHtml(id: string, opt: GalleryOptions, photos: Galle
     photos: photos.map((p) => [p.id, p.file, p.name]),
   }
   const json = JSON.stringify(data).replace(/</g, '\\u003c')
-  return `<!DOCTYPE html>
+  const page = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${esc(data.title)}</title>
+<title>\u0000T</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;background:#101317;color:#eef1f4;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{padding:48px 20px 24px;text-align:center}h1{font-weight:600;font-size:clamp(26px,5vw,44px);margin:0 0 6px;letter-spacing:-.01em}
@@ -145,7 +251,7 @@ figure .ph{position:absolute;inset:0;background:center/cover no-repeat;transitio
 </head>
 <body>
 <div id="app"></div>
-<script id="data" type="application/json">${json}</script>
+<script id="data" type="application/json">\u0000D</script>
 <script>
 (function(){
 var D=JSON.parse(document.getElementById('data').textContent);
@@ -212,6 +318,7 @@ render()}
 </script>
 </body>
 </html>`
+  return localizeGallery(page, lang).replace('\u0000T', () => esc(data.title)).replace('\u0000D', () => json)
 }
 
 /**

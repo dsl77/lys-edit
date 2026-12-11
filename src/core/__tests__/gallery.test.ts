@@ -33,3 +33,16 @@ describe('galeria do cliente', () => {
     expect(html).not.toContain('"pass":"x"')
   })
 })
+
+describe('galeria em outros idiomas', () => {
+  it('troca os textos fixos e mantém os dados do cliente', async () => {
+    const { galleryHtml, DEFAULT_GALLERY } = await import('../gallery')
+    const html = await galleryHtml('g1', { ...DEFAULT_GALLERY, title: "Ana 'Copiar'", lang: 'en' }, [{ id: 'a', file: 'a.jpg', name: 'a.jpg' }])
+    expect(html).toContain('<html lang="en">')
+    expect(html).toContain("'Send my selection'")
+    expect(html).not.toContain("'Enviar minha seleção'")
+    expect(html).toContain('Tap the heart')
+    expect(html).toContain("Ana &#39;Copiar&#39;")
+    expect(html).toContain("Ana 'Copiar'")
+  })
+})

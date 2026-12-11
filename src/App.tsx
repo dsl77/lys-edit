@@ -1,6 +1,7 @@
 import { Tooltips } from './ui/Tooltip'
 import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal } from 'lucide-react'
 import { Logo } from './ui/Logo'
+import { LANGS, applyLang, initialLang, type Lang } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { findMissing, importFiles, loadAssets, loadPresets, mergeImported, saveAssets, savePresets } from './core/catalog'
 import { isDesktop, onWatchEvents, scanPaths, watchFolders } from './core/desktop'
@@ -47,6 +48,10 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [workspace, setWorkspace] = useState<Workspace>('importar')
   const [mode, setMode] = useState<Mode>('avancado')
+  const [lang, setLang] = useState<Lang>(initialLang)
+  useEffect(() => {
+    void applyLang(lang)
+  }, [lang])
   const [activeId, setActiveId] = useState<string>()
   const [selection, setSelection] = useState<Set<string>>(new Set())
   const [toast, setToast] = useState<string>()
@@ -204,6 +209,13 @@ export default function App() {
             </button>
           ))}
         </div>
+        <select className="lang" aria-label="Idioma" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+          {LANGS.map((l) => (
+            <option key={l.id} value={l.id} data-no-tr>
+              {l.label}
+            </option>
+          ))}
+        </select>
         <div className="stat" title="Fotos no catálogo e escolhidas">
           <Images size={14} />
           <b>{assets.length}</b> fotos

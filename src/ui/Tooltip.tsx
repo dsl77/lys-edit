@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { hintFor, shortcutOf } from './hints'
+import { tr } from '../i18n'
 
 /**
  * Dicas para toda a interface, num só lugar: ao passar o mouse (ou focar pelo teclado) em um
@@ -21,9 +22,9 @@ function findTip(start: Element | null): { el: Element; text: string } | undefin
     const looked = hintFor(el)
     if (looked) {
       const key = shortcutOf(own)
-      return { el, text: key && !looked.toLowerCase().includes(key.toLowerCase()) ? `${looked} Atalho: ${key}.` : looked }
+      return { el, text: key && !looked.toLowerCase().includes(key.toLowerCase()) ? `${tr(looked)} ${tr('Atalho:')} ${key}.` : tr(looked) }
     }
-    if (own) return { el, text: own }
+    if (own) return { el, text: tr(own) }
     el = el.parentElement?.closest(TARGETS) ?? null
   }
   return undefined

@@ -1,3 +1,4 @@
+import { closestLabel, ptAttr, ptText, tr } from '../i18n'
 /** Texto visível de um controle, sem números e contagens: "Escolhidas (12)" → "Escolhidas". */
 export function hintKey(text: string): string {
   return text
@@ -11,6 +12,8 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  'idioma da galeria': 'Idioma da página que o cliente recebe (português, espanhol ou inglês). Começa no idioma da interface.',
+  idioma: 'Muda o idioma da interface: português, espanhol ou inglês. A escolha fica guardada neste computador.',
   "importar": "Trazer fotos do cartão, de pastas ou arquivos para o catálogo.",
   "selecionar": "Escolher as melhores fotos: estrelas, escolher/rejeitar e sugestões da IA.",
   "editar": "Ajustar luz, cor, retoque e ajustes locais da foto aberta.",
@@ -220,15 +223,20 @@ export const SLIDER_HINTS: Record<string, string> = {
 }
 
 function labelOf(el: Element): string {
-  if (el.classList.contains('slider')) return el.querySelector('label')?.textContent ?? ''
-  const aria = el.getAttribute('aria-label')
+  if (el.classList.contains('slider')) {
+    const l = el.querySelector('label')
+    return l ? ptText(l) : ''
+  }
+  const aria = ptAttr(el, 'aria-label')
   if (aria) return aria
   if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
-    const l = el.labels?.[0]?.textContent ?? el.closest('.field')?.querySelector('label')?.textContent ?? el.closest('label')?.textContent
+    const node = el.labels?.[0] ?? el.closest('.field')?.querySelector('label') ?? el.closest('label')
+    const l = node ? ptText(node) : ''
     if (l) return l
-    if (el instanceof HTMLInputElement && el.placeholder) return el.placeholder
+    const ph = ptAttr(el, 'placeholder')
+    if (el instanceof HTMLInputElement && ph) return ph
   }
-  return el.textContent ?? ''
+  return ptText(el)
 }
 
 const LOTE_HINTS: Record<string, string> = {
@@ -247,13 +255,13 @@ export function hintFor(el: Element): string | undefined {
   const key = hintKey(labelOf(el))
   if (el.classList.contains('slider')) {
     const s = SLIDER_HINTS[key]
-    return s ? `${s} Clique duplo volta ao padrão.` : 'Arraste para ajustar. Clique duplo volta ao padrão.'
+    return `${tr(s ?? 'Arraste para ajustar.')} ${tr('Clique duplo volta ao padrão.')}`
   }
-  if (el.closest('[aria-label="Fila de processamento"]') && LOTE_HINTS[key]) return LOTE_HINTS[key]
-  if (el.closest('[aria-label="Tipo de fundo"]') && key === 'original') return 'Mantém o fundo original da foto.'
+  if (closestLabel(el, 'Fila de processamento') && LOTE_HINTS[key]) return LOTE_HINTS[key]
+  if (closestLabel(el, 'Tipo de fundo') && key === 'original') return 'Mantém o fundo original da foto.'
   if (el.closest('.cell')) return 'Clique para selecionar, Ctrl+clique para várias. Enter abre no editor; P escolhe, X rejeita, 1 a 5 dá estrelas.'
   if (el.closest('.strip')) return 'Clique para abrir esta foto. Ctrl+clique seleciona várias para sincronizar ajustes.'
-  if (el.closest('.list') && el.closest('aside')?.getAttribute('aria-label')?.startsWith('Histórico')) return 'Volta a foto para este passo do histórico.'
+  if (el.closest('.list') && (() => { const a = el.closest('aside'); return a ? ptAttr(a, 'aria-label')?.startsWith('Histórico') : false })()) return 'Volta a foto para este passo do histórico.'
   if (el.closest('.locals-list')) return 'Seleciona este ajuste local para editar ou mover.'
   if (el.closest('.style-card') && !HINTS[key]) return 'Usa este estilo na edição automática.'
   return HINTS[key]
