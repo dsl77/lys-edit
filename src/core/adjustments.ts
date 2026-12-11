@@ -24,7 +24,10 @@ export function defaultAdjustments(): Adjustments {
     skinSmooth: 0,
     eyes: 0,
     teeth: 0,
+    undereye: 0,
+    blemish: 0,
     vignette: 0,
+    bgBlur: 0,
   }
 }
 
@@ -39,8 +42,8 @@ export const ADJUSTMENT_GROUPS = {
   presenca: ['vibrance', 'saturation', 'sharpen'],
   hsl: ['hslHue', 'hslSat', 'hslLum'],
   separacao: ['splitShadowHue', 'splitShadowSat', 'splitHighlightHue', 'splitHighlightSat', 'splitBalance'],
-  retrato: ['skinSmooth', 'eyes', 'teeth'],
-  efeitos: ['vignette'],
+  retrato: ['skinSmooth', 'eyes', 'teeth', 'undereye', 'blemish'],
+  efeitos: ['vignette', 'bgBlur'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
 
 export type AdjustmentGroup = keyof typeof ADJUSTMENT_GROUPS

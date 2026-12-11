@@ -20,6 +20,9 @@ uniform sampler2D u_img;
 uniform sampler2D u_face; // máscaras da IA de rostos: R pele, G olhos, B dentes, A detalhes
 uniform int u_hasFace;
 uniform float u_eyes, u_teeth;
+uniform sampler2D u_extra; // R olheiras, G pessoa (1) x fundo (0)
+uniform int u_hasExtra;
+uniform float u_undereye, u_blemish, u_bgBlur, u_maxLod;
 uniform vec2 u_texel;
 uniform float u_exposure, u_contrast, u_highlights, u_shadows, u_whites, u_blacks;
 uniform float u_temp, u_tint, u_vibrance, u_saturation, u_sharpen, u_skin, u_vignette;
@@ -74,6 +77,21 @@ const float CENTERS[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 275.0, 3
 
 void main() {
   vec3 src = texture(u_img, v_uv).rgb;
+  vec4 extra = u_hasExtra == 1 ? texture(u_extra, v_uv) : vec4(0.0, 1.0, 0.0, 1.0);
+  float person = extra.g;
+
+  // Desfoque de fundo: amostra um disco nos níveis reduzidos (mipmaps) da imagem e
+  // mistura pela máscara de pessoa. Barato mesmo em fotos grandes.
+  if (u_bgBlur > 0.0 && person < 0.999) {
+    float lod = min(u_maxLod, u_bgBlur * 4.0 + log2(u_scale));
+    vec2 rad = u_texel * exp2(lod) * 1.5;
+    vec3 acc = textureLod(u_img, v_uv, lod).rgb;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398;
+      acc += textureLod(u_img, v_uv + vec2(cos(a), sin(a)) * rad, lod).rgb;
+    }
+    src = mix(acc / 9.0, src, smoothstep(0.15, 0.85, person));
+  }
   vec3 s = src;
   float colorSkin = skinMask(src);
   vec4 face = u_hasFace == 1 ? texture(u_face, v_uv) : vec4(0.0);
@@ -104,13 +122,28 @@ void main() {
     s = mix(src, smooth_ + detail * 0.25, mask * u_skin);
   }
 
+  // Imperfeições: manchinhas mais escuras ou mais vermelhas que o anel de pele em volta
+  // são trocadas pela média do anel. Pintas grandes e sardas espalhadas ficam (raio pequeno).
+  if (u_blemish > 0.0 && mask > 0.01) {
+    float r = 6.0 * u_scale;
+    vec3 ring = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398;
+      ring += texture(u_img, v_uv + vec2(cos(a), sin(a)) * u_texel * r).rgb;
+    }
+    ring /= 8.0;
+    float dark = smoothstep(0.012, 0.05, luma(ring) - luma(src));
+    float red = smoothstep(0.015, 0.05, (src.r - src.g) - (ring.r - ring.g));
+    s = mix(s, ring, max(dark, red * 0.8) * mask * u_blemish);
+  }
+
   // Nitidez (máscara de nitidez com 4 vizinhos), menos intensa na pele.
   float eyeAmt = face.g * u_eyes;
   if (u_sharpen > 0.0 || eyeAmt > 0.0) {
     vec3 n = texture(u_img, v_uv + vec2(u_texel.x, 0.0)).rgb + texture(u_img, v_uv - vec2(u_texel.x, 0.0)).rgb
            + texture(u_img, v_uv + vec2(0.0, u_texel.y)).rgb + texture(u_img, v_uv - vec2(0.0, u_texel.y)).rgb;
     vec3 detail = src - n * 0.25;
-    s += detail * u_sharpen * 1.6 * (1.0 - 0.6 * mask * step(0.01, u_skin));
+    s += detail * u_sharpen * 1.6 * (1.0 - 0.6 * mask * step(0.01, u_skin)) * mix(1.0, person, step(0.001, u_bgBlur));
     s += detail * eyeAmt * 2.0; // olhos mais definidos
   }
 
@@ -157,6 +190,14 @@ void main() {
     bright = mix(vec3(luma(bright)), bright, 1.1);
     p = mix(p, bright, eyeAmt * 0.8 * smoothstep(0.03, 0.2, le));
   }
+  // Olheiras: clareia e tira o tom arroxeado só na meia-lua abaixo dos olhos.
+  float under = extra.r * u_undereye * (u_hasExtra == 1 ? 1.0 : 0.0);
+  if (under > 0.0) {
+    float lu = luma(p);
+    vec3 lifted = p + (1.0 - p) * 0.22 * (1.0 - smoothstep(0.35, 0.8, lu));
+    lifted = mix(vec3(luma(lifted)), lifted, 0.85);
+    p = mix(p, lifted, under);
+  }
   float teethAmt = face.b * u_teeth * smoothstep(0.22, 0.45, luma(p));
   if (teethAmt > 0.0) {
     vec3 white = mix(p, vec3(luma(p)), 0.75) * 1.1;
@@ -178,6 +219,8 @@ void main() {
     p = mix(p, vec3(1.0, 0.25, 0.35), mask * 0.6);
     p = mix(p, vec3(0.2, 0.8, 1.0), face.g * 0.6);
     p = mix(p, vec3(1.0, 0.85, 0.2), face.b * 0.6);
+    p = mix(p, vec3(0.7, 0.4, 1.0), extra.r * 0.6);
+    p = mix(p, p * 0.35, (1.0 - person) * step(0.001, u_bgBlur));
   }
   o = vec4(clamp(p, 0.0, 1.0), 1.0);
 }`
@@ -192,6 +235,8 @@ export class Renderer {
   private program: WebGLProgram
   private texture: WebGLTexture | null = null
   private faceTex: WebGLTexture | null = null
+  private extraTex: WebGLTexture | null = null
+  private maxLod = 0
   private uniforms = new Map<string, WebGLUniformLocation | null>()
   width = 0
   height = 0
@@ -258,6 +303,9 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     this.width = w
     this.height = h
+    this.mipmaps(false)
+    this.width = w
+    this.height = h
     this.canvas.width = w
     this.canvas.height = h
   }
@@ -277,6 +325,37 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
+  /** Olheiras e recorte de pessoa. */
+  setExtraMask(mask: FaceMask | undefined) {
+    const gl = this.gl
+    if (this.extraTex) gl.deleteTexture(this.extraTex)
+    this.extraTex = null
+    if (!mask) return
+    this.extraTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.extraTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, mask.width, mask.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
+  get hasPersonMask() {
+    return !!this.extraTex
+  }
+
+  /** Níveis reduzidos da imagem para o desfoque de fundo (se a GPU permitir no formato atual). */
+  private mipmaps(half: boolean) {
+    const gl = this.gl
+    this.maxLod = 0
+    if (half && !gl.getExtension('EXT_color_buffer_float')) return
+    gl.generateMipmap(gl.TEXTURE_2D)
+    if (gl.getError() !== gl.NO_ERROR) return
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    this.maxLod = Math.floor(Math.log2(Math.max(this.width, this.height)))
   }
 
   get hasFaceMask() {
@@ -301,6 +380,9 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     this.width = w
     this.height = h
+    this.mipmaps(true)
+    this.width = w
+    this.height = h
     this.canvas.width = w
     this.canvas.height = h
   }
@@ -317,6 +399,10 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.faceTex)
     gl.uniform1i(this.u('u_face'), 1)
     gl.uniform1i(this.u('u_hasFace'), this.faceTex ? 1 : 0)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, this.extraTex)
+    gl.uniform1i(this.u('u_extra'), 2)
+    gl.uniform1i(this.u('u_hasExtra'), this.extraTex ? 1 : 0)
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform2f(this.u('u_texel'), 1 / this.width, 1 / this.height)
     const f = (n: string, v: number) => gl.uniform1f(this.u(n), v)
@@ -334,6 +420,10 @@ export class Renderer {
     f('u_skin', a.skinSmooth / 100)
     f('u_eyes', (a.eyes ?? 0) / 100)
     f('u_teeth', (a.teeth ?? 0) / 100)
+    f('u_undereye', (a.undereye ?? 0) / 100)
+    f('u_blemish', (a.blemish ?? 0) / 100)
+    f('u_bgBlur', this.extraTex ? (a.bgBlur ?? 0) / 100 : 0)
+    f('u_maxLod', this.maxLod)
     f('u_vignette', a.vignette / 100)
     gl.uniform1fv(this.u('u_hslHue'), a.hslHue.map((v) => v / 100))
     gl.uniform1fv(this.u('u_hslSat'), a.hslSat.map((v) => v / 100))
@@ -383,6 +473,7 @@ export class Renderer {
     const gl = this.gl
     if (this.texture) gl.deleteTexture(this.texture)
     if (this.faceTex) gl.deleteTexture(this.faceTex)
+    if (this.extraTex) gl.deleteTexture(this.extraTex)
     gl.deleteProgram(this.program)
     gl.getExtension('WEBGL_lose_context')?.loseContext()
   }

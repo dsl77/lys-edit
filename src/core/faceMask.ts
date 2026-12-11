@@ -81,3 +81,73 @@ export function buildFaceMask(faces: FaceInfo[] | undefined, imgW: number, imgH:
   }
   return { data, width: w, height: h }
 }
+
+/**
+ * Máscaras extras em RGBA 8 bits: R = região das olheiras (dos pontos faciais),
+ * G = pessoa recortada do fundo (1 = pessoa). Sem pessoa recortada, G fica 1 (tudo é "pessoa").
+ */
+export function buildExtraMask(
+  faces: FaceInfo[] | undefined,
+  person: { width: number; height: number; data: Uint8Array } | undefined,
+  imgW: number,
+  imgH: number,
+): FaceMask | undefined {
+  if (!faces?.length && !person) return undefined
+  const s = Math.min(1, MASK_SIDE / Math.max(imgW, imgH))
+  const w = Math.max(1, Math.round(imgW * s))
+  const h = Math.max(1, Math.round(imgH * s))
+
+  // Olheiras: uma meia-lua logo abaixo da pálpebra inferior de cada olho.
+  const under = new OffscreenCanvas(w, h)
+  const uctx = under.getContext('2d')!
+  uctx.fillStyle = '#fff'
+  let biggest = 0
+  for (const f of faces ?? []) {
+    const size = f.box[3] * h
+    biggest = Math.max(biggest, size)
+    for (const eye of [f.poly.eyeL, f.poly.eyeR]) {
+      const lid: [number, number][] = []
+      for (let i = 0; i < 9; i++) lid.push([eye[i * 2] * w, eye[i * 2 + 1] * h]) // os 9 primeiros pontos são a pálpebra de baixo
+      const top = size * 0.02
+      const deep = size * 0.11
+      uctx.beginPath()
+      lid.forEach(([x, y], i) => (i ? uctx.lineTo(x, y + top) : uctx.moveTo(x, y + top)))
+      for (let i = lid.length - 1; i >= 0; i--) {
+        const k = Math.sin((Math.PI * i) / (lid.length - 1))
+        uctx.lineTo(lid[i][0], lid[i][1] + top + deep * (0.25 + 0.75 * k))
+      }
+      uctx.closePath()
+      uctx.fill()
+    }
+  }
+  const soft = new OffscreenCanvas(w, h)
+  const sctx = soft.getContext('2d', { willReadFrequently: true })!
+  sctx.filter = `blur(${Math.max(0.5, biggest * 0.025).toFixed(1)}px)`
+  sctx.drawImage(under, 0, 0)
+  const u = sctx.getImageData(0, 0, w, h).data
+
+  let p: Uint8ClampedArray | undefined
+  if (person) {
+    const src = new OffscreenCanvas(person.width, person.height)
+    const img = new ImageData(person.width, person.height)
+    for (let i = 0; i < person.data.length; i++) {
+      img.data[i * 4 + 3] = person.data[i]
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255
+    }
+    src.getContext('2d')!.putImageData(img, 0, 0)
+    const pc = new OffscreenCanvas(w, h)
+    const pctx = pc.getContext('2d', { willReadFrequently: true })!
+    pctx.imageSmoothingQuality = 'high'
+    pctx.filter = `blur(${Math.max(1, Math.max(w, h) / 400).toFixed(1)}px)`
+    pctx.drawImage(src, 0, 0, w, h)
+    p = pctx.getImageData(0, 0, w, h).data
+  }
+
+  const data = new Uint8Array(w * h * 4)
+  for (let i = 0; i < w * h * 4; i += 4) {
+    data[i] = u[i + 3]
+    data[i + 1] = p ? p[i + 3] : 255
+    data[i + 3] = 255
+  }
+  return { data, width: w, height: h }
+}

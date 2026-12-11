@@ -2,13 +2,15 @@ import FacesWorker from './faces.worker.ts?worker&inline'
 import loaderUrl from './ia/vision_wasm_internal.js.gz?url'
 import wasmUrl from './ia/vision_wasm_internal.wasm.gz?url'
 import modelUrl from './ia/face_landmarker.task.gz?url'
+import segUrl from './ia/selfie_segmenter.tflite.gz?url'
 import type { FaceInfo } from './faceTypes'
 
 export type { FaceInfo } from './faceTypes'
 
 let worker: Worker | undefined
 let seq = 0
-const pending = new Map<number, { resolve: (v: FaceInfo[]) => void; reject: (e: Error) => void }>()
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>()
 let disabled = false
 let failures = 0
 
@@ -34,7 +36,7 @@ function get(): Worker {
     if (p) (ok ? p.resolve(result) : p.reject(new Error(error)))
   }
   const abs = (u: string) => new URL(u, location.href).href
-  worker.postMessage({ op: 'init', urls: { loader: abs(loaderUrl), wasm: abs(wasmUrl), model: abs(modelUrl) } })
+  worker.postMessage({ op: 'init', urls: { loader: abs(loaderUrl), wasm: abs(wasmUrl), model: abs(modelUrl), segmenter: abs(segUrl) } })
   return worker
 }
 
@@ -72,4 +74,36 @@ export function mainFaces(faces: FaceInfo[] | undefined, minWidth = 0.05): FaceI
   if (!faces?.length) return []
   const big = faces.filter((f) => f.box[2] >= minWidth)
   return big.length ? big : []
+}
+
+/** Máscara de pessoa (1 = pessoa, 0 = fundo), em 8 bits, na resolução da imagem enviada. */
+export interface PersonMask {
+  width: number
+  height: number
+  data: Uint8Array
+}
+
+const personCache = new Map<string, PersonMask>()
+
+/**
+ * Recorta a pessoa do fundo. Roda sobre a miniatura (o modelo trabalha em 256 px), então é
+ * rápido e não lê o original. Guarda as últimas 6 máscaras na memória.
+ */
+export async function personMask(key: string, source: Blob): Promise<PersonMask | undefined> {
+  const hit = personCache.get(key)
+  if (hit) return hit
+  try {
+    const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' })
+    const id = ++seq
+    const mask = await new Promise<PersonMask>((resolve, reject) => {
+      pending.set(id, { resolve, reject })
+      get().postMessage({ op: 'segment', id, bitmap }, [bitmap])
+    })
+    personCache.set(key, mask)
+    while (personCache.size > 6) personCache.delete(personCache.keys().next().value as string)
+    return mask
+  } catch (err) {
+    console.warn('[LYS] recorte de pessoa indisponível:', err)
+    return undefined
+  }
 }

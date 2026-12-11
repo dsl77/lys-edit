@@ -1,6 +1,6 @@
 # LYS EDIT
 
-Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.5**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
+Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.6**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
 
 ## O que já funciona
 
@@ -8,7 +8,7 @@ Suíte profissional de seleção, edição e entrega de fotos. Esta é a **vers�
 | --- | --- |
 | Importar | Arrastar arquivos ou pastas; RAW (Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Pentax, Leica, Hasselblad, Phase One, DNG e outros), JPEG, PNG, WebP, AVIF; metadados da câmera (modelo, lente, ISO, velocidade, abertura); verificação de integridade por SHA-256 ao gravar; duplicatas ignoradas; tudo processado localmente |
 | Selecionar | Grade com tamanho ajustável, lupa, estrelas, escolher/rejeitar, seleção múltipla, filtros; análise automática de nitidez (por região, sem punir o bokeh) e exposição; agrupamento de rajadas e duplicatas com a melhor foto de cada grupo; IA de rostos: olhos fechados, foco no rosto (anula "desfocada" quando só o fundo está desfocado), sorriso, caixas dos rostos na lupa, filtro "Olhos fechados"; "Aceitar sugestões da IA" com desfazer; "Analisar rostos" para fotos antigas |
-| Editar | Renderização em GPU (WebGL2), não destrutiva; RAW revelado em ponto flutuante de 16 bits (half float); balanço de branco, exposição, contraste, altas luzes, sombras, brancos, pretos, vibração, saturação, nitidez, HSL de 8 faixas, separação de tons, vinheta; botão Automático (exposição pela pele do rosto, balanço de branco conservador, recuperação de luzes e sombras); retoque guiado pela IA de rostos: suavização de pele só no rosto e no corpo, preservando olhos, sobrancelhas e lábios, realce dos olhos e clareamento dos dentes (com visualização das máscaras); histograma RGB; histórico ilimitado com desfazer/refazer; versões nomeadas; presets; copiar/colar e sincronizar ajustes por grupo |
+| Editar | Renderização em GPU (WebGL2), não destrutiva; RAW revelado em ponto flutuante de 16 bits (half float); balanço de branco, exposição, contraste, altas luzes, sombras, brancos, pretos, vibração, saturação, nitidez, HSL de 8 faixas, separação de tons, vinheta; botão Automático (exposição pela pele do rosto, balanço de branco conservador, recuperação de luzes e sombras); retoque guiado pela IA de rostos: suavização de pele só no rosto e no corpo, preservando olhos, sobrancelhas e lábios, realce dos olhos, clareamento dos dentes, suavização de olheiras, remoção de imperfeições e desfoque de fundo com recorte de pessoa por IA (com visualização das máscaras); histograma RGB; histórico ilimitado com desfazer/refazer; versões nomeadas; presets; copiar/colar e sincronizar ajustes por grupo |
 | Lote | Aplicar preset a um conjunto; exportação em fila com pausa, cancelamento, tempo estimado, relatório de falhas; JPEG, PNG ou WebP; redimensionamento; nomes por modelo (`{nome}`, `{seq}`, `{data}`, `{estrelas}`); marca d'água; grava direto numa pasta (Chrome/Edge) ou em ZIPs de 100 fotos |
 | Interface | Escura, estilo glass, com fundo neutro 18% atrás da foto; modos Simples, Avançado e Técnico; opção "Reduzir transparência"; navegação completa por teclado |
 
@@ -67,7 +67,7 @@ O núcleo (`src/core`) não depende de React, para poder ser trocado pelo núcle
 ## Próximas etapas
 
 2. Perfis de câmera e gerenciamento de cor completo (OpenColorIO), escopos.
-3. IA local, parte 2: retoque de pele em camadas (frequência separada), olheiras e imperfeições; recorte de fundo; reconhecimento de pessoas para separar fotos por convidado.
+3. IA local, parte 3: reconhecimento de pessoas para separar fotos por convidado; troca de fundo; pincel de retoque manual.
 4. Tethering Canon e Sony.
 5. Galeria web com marca própria, senha, validade e favoritas do cliente (exige backend e conta).
 6. Idiomas inglês e espanhol.

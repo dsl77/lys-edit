@@ -1,5 +1,6 @@
-import { getOriginal } from './catalog'
-import { buildFaceMask } from './faceMask'
+import { getOriginal, getThumbnail } from './catalog'
+import { buildExtraMask, buildFaceMask } from './faceMask'
+import { personMask } from './faces'
 import { rawDevelop, rawPreview } from './raw'
 import type { Renderer } from './renderer'
 import type { AssetMeta } from './types'
@@ -15,6 +16,7 @@ export async function loadIntoRenderer(r: Renderer, asset: AssetMeta, maxSide = 
     if (isCurrent()) {
       r.setImageHalf(d.data, d.width, d.height)
       r.setFaceMask(buildFaceMask(asset.faces, d.width, d.height))
+      await loadExtras(r, asset, isCurrent)
     }
     return
   }
@@ -24,6 +26,7 @@ export async function loadIntoRenderer(r: Renderer, asset: AssetMeta, maxSide = 
     r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height))
   }
   bmp.close()
+  if (isCurrent()) await loadExtras(r, asset, isCurrent)
 }
 
 /** Imagem para visualização rápida (lupa): prévia embutida no RAW, ou o próprio arquivo. */
@@ -31,4 +34,17 @@ export async function viewableBlob(asset: AssetMeta, maxSide = 2560): Promise<Bl
   const blob = await getOriginal(asset.id)
   if (!blob || !asset.raw) return blob
   return rawPreview(blob, maxSide)
+}
+
+/**
+ * Olheiras (dos pontos faciais) e recorte de pessoa. O recorte só roda quando a foto usa
+ * desfoque de fundo, ou quando `withPerson` pede (o editor, ao mexer no controle).
+ */
+export async function loadExtras(r: Renderer, asset: AssetMeta, isCurrent: () => boolean = () => true, withPerson = false) {
+  let person
+  if (withPerson || (asset.adjustments.bgBlur ?? 0) > 0) {
+    const thumb = await getThumbnail(asset.id)
+    if (thumb) person = await personMask(asset.id, thumb)
+  }
+  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height))
 }

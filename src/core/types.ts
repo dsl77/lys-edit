@@ -34,8 +34,11 @@ export interface Adjustments {
   skinSmooth: number // 0..100
   eyes: number // 0..100, realce dos olhos
   teeth: number // 0..100, clareamento dos dentes
+  undereye: number // 0..100, olheiras
+  blemish: number // 0..100, imperfeições
   // Efeitos
   vignette: number // -100..100
+  bgBlur: number // 0..100, desfoque de fundo (recorte de pessoa)
 }
 
 export interface Analysis {

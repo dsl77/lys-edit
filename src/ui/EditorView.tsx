@@ -6,7 +6,7 @@ import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/
 import { Renderer } from '../core/renderer'
 import { autoAdjust, faceLuma } from '../core/auto'
 import { mainFaces } from '../core/faces'
-import { loadIntoRenderer } from '../core/source'
+import { loadExtras, loadIntoRenderer } from '../core/source'
 import { HSL_BANDS, type Adjustments, type AssetMeta } from '../core/types'
 import { Histogram, Slider } from './controls'
 import { useThumb } from './useThumb'
@@ -40,6 +40,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
   const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>(Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[])
   const [renderMs, setRenderMs] = useState<number>()
+  const [maskTick, setMaskTick] = useState(0)
+  const [cutting, setCutting] = useState(false)
+  const personFor = useRef<string | undefined>(undefined)
 
   const strip = useMemo(
     () => [...assets].filter((a) => !onlyPicks || a.flag === 'pick' || a.id === activeId).sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)),
@@ -70,6 +73,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     setError(undefined)
     const r = rendererRef.current
     if (!r) return
+    personFor.current = (asset.adjustments.bgBlur ?? 0) > 0 ? asset.id : undefined
     loadIntoRenderer(r, asset, PREVIEW_MAX, () => alive)
       .then(() => {
         if (alive) setReady(true)
@@ -96,7 +100,26 @@ export function EditorView({ api }: { api: CatalogApi }) {
       cancelAnimationFrame(id)
       window.clearTimeout(h)
     }
-  }, [ready, adj, before, showMask])
+  }, [ready, adj, before, showMask, maskTick])
+
+  // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
+  const wantsPerson = (adj?.bgBlur ?? 0) > 0
+  useEffect(() => {
+    const r = rendererRef.current
+    if (!ready || !r || !asset || !wantsPerson || personFor.current === asset.id) return
+    personFor.current = asset.id
+    let alive = true
+    setCutting(true)
+    loadExtras(r, asset, () => alive, true).finally(() => {
+      if (!alive) return
+      setCutting(false)
+      setMaskTick((t) => t + 1)
+    })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, wantsPerson, asset?.id])
 
   const change = useCallback(
     (label: string, patch: Partial<Adjustments>) => {
@@ -374,6 +397,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
           <Slider label="Suavizar pele" value={adj.skinSmooth} min={0} max={100} onChange={(v) => change('Suavizar pele', { skinSmooth: v })} />
           <Slider label="Realçar olhos" value={adj.eyes} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Realçar olhos', { eyes: v })} />
           <Slider label="Clarear dentes" value={adj.teeth} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Clarear dentes', { teeth: v })} />
+          <Slider label="Suavizar olheiras" value={adj.undereye} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Olheiras', { undereye: v })} />
+          <Slider label="Remover imperfeições" value={adj.blemish} min={0} max={100} onChange={(v) => change('Imperfeições', { blemish: v })} />
           <div className="hint">
             <Info size={14} />
             <span>A pele é suavizada sem tocar olhos, sobrancelhas e lábios. Em Máscaras (M): pele em rosa, olhos em azul, dentes em amarelo.</span>
@@ -428,6 +453,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
                 </h2>
               </summary>
               <Slider label="Vinheta" value={adj.vignette} min={-100} max={100} onChange={(v) => change('Vinheta', { vignette: v })} />
+              <Slider label={cutting ? 'Desfocar fundo (recortando…)' : 'Desfocar fundo'} value={adj.bgBlur} min={0} max={100} onChange={(v) => change('Desfocar fundo', { bgBlur: v })} />
+              <div className="quiet">A IA recorta a pessoa do fundo na hora. Funciona melhor em retratos; confira as bordas em Máscaras (M).</div>
             </details>
           </>
         )}

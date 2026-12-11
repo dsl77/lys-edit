@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // Worker de IA de rostos: detector + 478 pontos faciais (MediaPipe Face Landmarker),
 // rodando inteiramente na máquina, sem enviar a foto para lugar nenhum.
-import { FaceLandmarker } from '@mediapipe/tasks-vision'
+import { FaceLandmarker, ImageSegmenter } from '@mediapipe/tasks-vision'
 import { laplacianVariance, sharpnessScore, toGray } from './analysis'
 import { FACE_REGIONS, type FaceInfo } from './faceTypes'
 
@@ -9,6 +9,7 @@ interface Urls {
   loader: string
   wasm: string
   model: string
+  segmenter: string
 }
 
 /** Os arquivos vêm comprimidos em gzip para não pesar no app; descomprime aqui. */
@@ -27,11 +28,25 @@ async function gunzip(url: string): Promise<Uint8Array> {
 }
 
 let resolveUrls: (u: Urls) => void
-const ready = new Promise<Urls>((r) => (resolveUrls = r)).then(async (u) => {
-  const [loader, wasm, model] = await Promise.all([gunzip(u.loader), gunzip(u.wasm), gunzip(u.model)])
-  const blobUrl = (b: Uint8Array, type: string) => URL.createObjectURL(new Blob([b as BlobPart], { type }))
-  const fileset = { wasmLoaderPath: blobUrl(loader, 'text/javascript'), wasmBinaryPath: blobUrl(wasm, 'application/wasm') }
-  return FaceLandmarker.createFromOptions(fileset, {
+const urls = new Promise<Urls>((r) => (resolveUrls = r))
+const blobUrl = (b: Uint8Array, type: string) => URL.createObjectURL(new Blob([b as BlobPart], { type }))
+const fileset = urls.then(async (u) => {
+  const [loader, wasm] = await Promise.all([gunzip(u.loader), gunzip(u.wasm)])
+  return { wasmLoaderPath: blobUrl(loader, 'text/javascript'), wasmBinaryPath: blobUrl(wasm, 'application/wasm') }
+})
+// Recorte de pessoa (modelo de 250 KB): só carrega na primeira vez que alguém usar o desfoque de fundo.
+let segmenter: Promise<ImageSegmenter> | undefined
+const getSegmenter = () =>
+  (segmenter ??= Promise.all([fileset, urls.then((u) => gunzip(u.segmenter))]).then(([fs, model]) =>
+    ImageSegmenter.createFromOptions(fs, {
+      baseOptions: { modelAssetBuffer: model, delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      outputConfidenceMasks: true,
+      outputCategoryMask: false,
+    }),
+  ))
+const ready = Promise.all([fileset, urls.then((u) => gunzip(u.model))]).then(async ([fs, model]) => {
+  return FaceLandmarker.createFromOptions(fs, {
     baseOptions: { modelAssetBuffer: model, delegate: 'CPU' },
     runningMode: 'IMAGE',
     numFaces: 8,
@@ -61,9 +76,27 @@ function faceSharpness(bmp: ImageBitmap, box: [number, number, number, number]):
   return sharpnessScore(laplacianVariance(toGray(img), cw, ch))
 }
 
-self.onmessage = async (e: MessageEvent<{ op: 'init'; urls: Urls } | { op: 'detect'; id: number; bitmap: ImageBitmap }>) => {
+self.onmessage = async (e: MessageEvent<{ op: 'init'; urls: Urls } | { op: 'detect' | 'segment'; id: number; bitmap: ImageBitmap }>) => {
   const req = e.data
   if (req.op === 'init') return resolveUrls(req.urls)
+  if (req.op === 'segment') {
+    try {
+      const seg = await getSegmenter()
+      const res = seg.segment(req.bitmap)
+      const m = res.confidenceMasks?.[0]
+      if (!m) throw new Error('sem máscara')
+      const f = m.getAsFloat32Array()
+      const data = new Uint8Array(f.length)
+      for (let i = 0; i < f.length; i++) data[i] = Math.round(Math.max(0, Math.min(1, f[i])) * 255)
+      const result = { width: m.width, height: m.height, data }
+      res.close()
+      req.bitmap.close()
+      self.postMessage({ id: req.id, ok: true, result }, [data.buffer])
+    } catch (err) {
+      self.postMessage({ id: req.id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
   try {
     const lm = await ready
     const res = lm.detect(req.bitmap)
