@@ -1,4 +1,4 @@
-import { getBackground, getOriginal, getThumbnail } from './catalog'
+import { getBackground, getDcp, getOriginal, getThumbnail } from './catalog'
 import { buildExtraMask, buildFaceMask } from './faceMask'
 import { personMask } from './faces'
 import { buildLocalMask } from './localMask'
@@ -13,7 +13,8 @@ export async function loadIntoRenderer(r: Renderer, asset: AssetMeta, maxSide = 
   const limit = Math.min(maxSide, r.maxTextureSize)
   if (asset.raw) {
     // A revelação reduz por fator inteiro; pedir o dobro e deixar o ajuste fino para o final preserva nitidez.
-    const d = await rawDevelop(blob, Number.isFinite(limit) ? Math.min(r.maxTextureSize, limit * 2) : r.maxTextureSize)
+    const profile = asset.adjustments.cameraProfile ? await getDcp(asset.adjustments.cameraProfile) : undefined
+    const d = await rawDevelop(blob, Number.isFinite(limit) ? Math.min(r.maxTextureSize, limit * 2) : r.maxTextureSize, profile && new Uint8Array(profile.data))
     if (isCurrent()) {
       r.setImageHalf(d.data, d.width, d.height)
       r.setFaceMask(buildFaceMask(asset.faces, d.width, d.height))

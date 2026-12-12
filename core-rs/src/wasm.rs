@@ -46,3 +46,18 @@ pub fn raw_develop(bytes: &[u8], max_side: usize) -> Result<DevelopedImage, JsEr
 pub fn raw_preview_jpeg(bytes: &[u8], max_side: u32) -> Result<Vec<u8>, JsError> {
   crate::preview_jpeg(bytes, max_side).map_err(|e| JsError::new(&e))
 }
+
+/// Revela com um perfil de câmera DCP.
+#[wasm_bindgen]
+pub fn raw_develop_dcp(bytes: &[u8], max_side: usize, dcp: &[u8]) -> Result<DevelopedImage, JsError> {
+  let p = crate::dcp::Dcp::parse(dcp).map_err(|e| JsError::new(&e))?;
+  let d = crate::develop_with(bytes, max_side, Some(&p)).map_err(|e| JsError::new(&e))?;
+  Ok(DevelopedImage { width: d.width, height: d.height, data: d.rgba_f16 })
+}
+
+/// Nome, câmera e conteúdo de um perfil DCP (JSON).
+#[wasm_bindgen]
+pub fn dcp_info(dcp: &[u8]) -> Result<String, JsError> {
+  let p = crate::dcp::Dcp::parse(dcp).map_err(|e| JsError::new(&e))?;
+  serde_json::to_string(&p.info()).map_err(|e| JsError::new(&e.to_string()))
+}

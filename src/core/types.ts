@@ -46,6 +46,8 @@ export interface Adjustments {
   /** Imagem de fundo guardada no catálogo. */
   bgImage?: string
   bgImageBlur: number // 0..100
+  /** Perfil de câmera DCP guardado no catálogo (só RAW); vazio usa a cor padrão do NORVA Pro. */
+  cameraProfile?: string
   bgEdge: number // -100..100: encolhe (negativo) ou expande (positivo) o recorte
   /** Ajustes locais (até 4): gradiente, radial ou pincel, cada um com seus próprios ajustes. */
   locals: LocalAdjustment[]

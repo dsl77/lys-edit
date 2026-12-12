@@ -2,10 +2,12 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_developedimage_free: (a: number, b: number) => void;
+export const dcp_info: (a: number, b: number) => [number, number, number, number];
 export const developedimage_height: (a: number) => number;
 export const developedimage_take_data: (a: number) => any;
 export const developedimage_width: (a: number) => number;
 export const raw_develop: (a: number, b: number, c: number) => [number, number, number];
+export const raw_develop_dcp: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
 export const raw_info: (a: number, b: number) => [number, number, number, number];
 export const raw_preview_jpeg: (a: number, b: number, c: number) => [number, number, number, number];
 export const start: () => void;

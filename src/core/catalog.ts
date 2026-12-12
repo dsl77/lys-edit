@@ -332,3 +332,22 @@ export async function addIcc(item: StoredIcc) {
 export async function removeIcc(id: string) {
   await set(ICC_KEY, (await listIcc()).filter((x) => x.id !== id), store)
 }
+
+/** Perfis de câmera DCP (guardados no catálogo, lidos só quando uma foto usa). */
+export interface StoredDcp {
+  id: string
+  name: string
+  camera: string
+  data: ArrayBuffer
+}
+const DCP_KEY = 'perfis-camera-dcp'
+export const listDcp = async () => (await get<StoredDcp[]>(DCP_KEY, store)) ?? []
+export async function addDcp(item: StoredDcp) {
+  await set(DCP_KEY, [...(await listDcp()).filter((x) => x.id !== item.id), item], store)
+}
+export async function removeDcp(id: string) {
+  await set(DCP_KEY, (await listDcp()).filter((x) => x.id !== id), store)
+}
+export async function getDcp(id: string) {
+  return (await listDcp()).find((x) => x.id === id)
+}

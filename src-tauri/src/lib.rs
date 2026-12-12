@@ -253,7 +253,15 @@ async fn raw_preview(req: Request<'_>) -> Result<Response, String> {
 /// Resposta: 4 bytes de largura + 4 de altura (little endian) + pixels RGBA half float.
 #[tauri::command]
 async fn raw_develop(req: Request<'_>) -> Result<Response, String> {
-  let d = lys_core::develop(body(&req)?, max_side(&req))?;
+  // Com perfil DCP, o corpo traz primeiro o perfil (x-dcp-len bytes) e depois o RAW.
+  let all = body(&req)?;
+  let dcp_len: usize = req.headers().get("x-dcp-len").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
+  let d = if dcp_len > 0 && dcp_len < all.len() {
+    let p = lys_core::dcp::Dcp::parse(&all[..dcp_len])?;
+    lys_core::develop_with(&all[dcp_len..], max_side(&req), Some(&p))?
+  } else {
+    lys_core::develop(all, max_side(&req))?
+  };
   let mut out = Vec::with_capacity(8 + d.rgba_f16.len() * 2);
   out.extend_from_slice(&(d.width as u32).to_le_bytes());
   out.extend_from_slice(&(d.height as u32).to_le_bytes());
@@ -263,12 +271,18 @@ async fn raw_develop(req: Request<'_>) -> Result<Response, String> {
   Ok(Response::new(out))
 }
 
+#[tauri::command]
+async fn dcp_info(req: Request<'_>) -> Result<String, String> {
+  let p = lys_core::dcp::Dcp::parse(body(&req)?)?;
+  serde_json::to_string(&p.info()).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
-    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders])
+    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }

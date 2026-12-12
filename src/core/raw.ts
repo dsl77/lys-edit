@@ -65,9 +65,19 @@ async function bytesOf(b: Blob) {
 /** No app desktop (Tauri) o núcleo roda nativo; no navegador, em WebAssembly num worker. */
 export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
-async function native<T>(cmd: string, b: Blob, max = 0): Promise<T> {
+async function native<T>(cmd: string, b: Blob, max = 0, dcp?: Uint8Array): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<T>(cmd, await bytesOf(b), { headers: { 'x-max-side': String(max) } })
+  let body = await bytesOf(b)
+  const headers: Record<string, string> = { 'x-max-side': String(max) }
+  if (dcp?.length) {
+    // O perfil vai na frente do RAW, no mesmo corpo binário.
+    const all = new Uint8Array(dcp.length + body.length)
+    all.set(dcp)
+    all.set(body, dcp.length)
+    body = all
+    headers['x-dcp-len'] = String(dcp.length)
+  }
+  return invoke<T>(cmd, body, { headers })
 }
 
 export async function rawInfo(b: Blob): Promise<RawInfo> {
@@ -80,14 +90,30 @@ export async function rawPreview(b: Blob, max: number): Promise<Blob> {
   return new Blob([bytes], { type: 'image/jpeg' })
 }
 
-export async function rawDevelop(b: Blob, max: number): Promise<DevelopedRaw> {
+export async function rawDevelop(b: Blob, max: number, dcp?: Uint8Array): Promise<DevelopedRaw> {
   const m = Number.isFinite(max) ? max : 0
   if (isDesktop()) {
-    const buf = await native<ArrayBuffer>('raw_develop', b, m)
+    const buf = await native<ArrayBuffer>('raw_develop', b, m, dcp)
     const head = new DataView(buf, 0, 8)
     return { width: head.getUint32(0, true), height: head.getUint32(4, true), data: new Uint16Array(buf, 8) }
   }
-  return call<DevelopedRaw>({ op: 'develop', bytes: await bytesOf(b), max: m })
+  return call<DevelopedRaw>({ op: 'develop', bytes: await bytesOf(b), max: m, dcp })
+}
+
+export interface DcpInfo {
+  name: string
+  camera: string
+  has_tables: boolean
+  has_tone_curve: boolean
+}
+
+/** Lê o nome e a câmera de um perfil DCP (e confere se é válido). */
+export async function dcpInfo(bytes: Uint8Array): Promise<DcpInfo> {
+  if (isDesktop()) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    return JSON.parse(await invoke<string>('dcp_info', bytes))
+  }
+  return call<DcpInfo>({ op: 'dcp', bytes })
 }
 
 /** "2012:03:04 17:20:59" (EXIF, hora local) → milissegundos. */

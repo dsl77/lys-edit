@@ -17,6 +17,7 @@ import type { Spot } from '../core/types'
 import { HSL_BANDS, type Adjustments, type AssetMeta, type LocalAdjustment } from '../core/types'
 import { Slider } from './controls'
 import { Scopes } from './Scopes'
+import { CameraProfileField } from './CameraProfile'
 import { iccProofLut, PROOFS, proofById } from '../core/proof'
 import { parseIcc } from '../core/icc'
 import { addIcc, listIcc, removeIcc, type StoredIcc } from '../core/catalog'
@@ -176,7 +177,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asset?.id])
+  }, [asset?.id, asset?.adjustments.cameraProfile])
 
   // Renderiza a cada mudança, no máximo uma vez por quadro.
   useEffect(() => {
@@ -622,6 +623,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
               <Sun size={16} /> Luz e cor
             </h2>
           </summary>
+          {asset.raw && (
+            <CameraProfileField camera={asset.raw} value={adj.cameraProfile} notify={notify} onChange={(id) => change(id ? 'Perfil de câmera' : 'Perfil de câmera: padrão', { cameraProfile: id || undefined })} />
+          )}
           <button className="btn magic wide" style={{ marginBottom: 4 }} onClick={runAuto} disabled={!ready} title="A">
             <Wand2 size={16} /> Ajuste automático
           </button>

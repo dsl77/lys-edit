@@ -43,6 +43,32 @@ export class DevelopedImage {
 if (Symbol.dispose) DevelopedImage.prototype[Symbol.dispose] = DevelopedImage.prototype.free;
 
 /**
+ * Nome, câmera e conteúdo de um perfil DCP (JSON).
+ * @param {Uint8Array | number[]} dcp
+ * @returns {string}
+ */
+export function dcp_info(dcp) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passArray8ToWasm0(dcp, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.dcp_info(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * @param {Uint8Array | number[]} bytes
  * @param {number} max_side
  * @returns {DevelopedImage}
@@ -52,6 +78,33 @@ export function raw_develop(bytes, max_side) {
     const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.raw_develop(ptr0, len0, val2);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return DevelopedImage.__wrap(ret[0]);
+}
+
+/**
+ * Revela com um perfil de câmera DCP.
+ * @param {Uint8Array | number[]} bytes
+ * @param {number} max_side
+ * @param {Uint8Array | number[]} dcp
+ * @returns {DevelopedImage}
+ */
+export function raw_develop_dcp(bytes, max_side, dcp) {
+    const val3 = +max_side;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(dcp, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.raw_develop_dcp(ptr0, len0, val3, ptr1, len1);
     if (ret[2]) {
         throw takeFromExternrefTable0(ret[1]);
     }

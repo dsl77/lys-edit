@@ -13,7 +13,17 @@ export class DevelopedImage {
     readonly width: number;
 }
 
+/**
+ * Nome, câmera e conteúdo de um perfil DCP (JSON).
+ */
+export function dcp_info(dcp: Uint8Array | number[]): string;
+
 export function raw_develop(bytes: Uint8Array | number[], max_side: number): DevelopedImage;
+
+/**
+ * Revela com um perfil de câmera DCP.
+ */
+export function raw_develop_dcp(bytes: Uint8Array | number[], max_side: number, dcp: Uint8Array | number[]): DevelopedImage;
 
 export function raw_info(bytes: Uint8Array | number[]): string;
 
@@ -26,10 +36,12 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_developedimage_free: (a: number, b: number) => void;
+    readonly dcp_info: (a: number, b: number) => [number, number, number, number];
     readonly developedimage_height: (a: number) => number;
     readonly developedimage_take_data: (a: number) => any;
     readonly developedimage_width: (a: number) => number;
     readonly raw_develop: (a: number, b: number, c: number) => [number, number, number];
+    readonly raw_develop_dcp: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly raw_info: (a: number, b: number) => [number, number, number, number];
     readonly raw_preview_jpeg: (a: number, b: number, c: number) => [number, number, number, number];
     readonly start: () => void;

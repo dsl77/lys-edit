@@ -592,5 +592,15 @@
  "Colorimétrico relativo": "Colorimétrico relativo",
  "Simular papel": "Simular papel",
  "Remover perfil": "Quitar perfil",
- "Arquivo do perfil ICC": "Archivo del perfil ICC"
+ "Arquivo do perfil ICC": "Archivo del perfil ICC",
+ "Cor de partida da revelação do RAW, antes dos seus ajustes. \"Padrão do NORVA Pro\" usa a matriz da câmera; carregue um perfil DCP (da Adobe, do fabricante ou feito com cartela de cor) para outra interpretação de cor. Só para fotos RAW.": "Color de partida del revelado del RAW, antes de tus ajustes. \"Predeterminado de NORVA Pro\" usa la matriz de la cámara; carga un perfil DCP (de Adobe, del fabricante o hecho con carta de color) para otra interpretación del color. Solo para fotos RAW.",
+ "Tira este perfil DCP da lista. As fotos que o usavam voltam ao padrão; o arquivo no seu computador não é apagado.": "Quita este perfil DCP de la lista. Las fotos que lo usaban vuelven al predeterminado; el archivo en tu computadora no se borra.",
+ "Perfil de câmera": "Perfil de cámara",
+ "Padrão do NORVA Pro": "Predeterminado de NORVA Pro",
+ "Desta câmera": "De esta cámara",
+ "Outras câmeras": "Otras cámaras",
+ "Carregar perfil DCP…": "Cargar perfil DCP…",
+ "Remover perfil de câmera": "Quitar perfil de cámara",
+ "Arquivo do perfil de câmera": "Archivo del perfil de cámara",
+ "Perfil de câmera: padrão": "Perfil de cámara: predeterminado"
 }

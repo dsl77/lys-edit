@@ -399,3 +399,4 @@ input[type=range]:disabled { cursor: default; }
 @media (max-width: 1250px) { .batch-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .export-grid { grid-template-columns: 1fr; } .export-summary { position: static; } }
 .batch-card > section > h3:first-child { display: none; }
 .dock select.proof-select.narrow { max-width: 170px; }
+.camera-profile select { flex: 1; min-width: 0; }

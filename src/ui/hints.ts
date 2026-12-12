@@ -12,6 +12,8 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "perfil de câmera": "Cor de partida da revelação do RAW, antes dos seus ajustes. \"Padrão do NORVA Pro\" usa a matriz da câmera; carregue um perfil DCP (da Adobe, do fabricante ou feito com cartela de cor) para outra interpretação de cor. Só para fotos RAW.",
+  "remover perfil de câmera": "Tira este perfil DCP da lista. As fotos que o usavam voltam ao padrão; o arquivo no seu computador não é apagado.",
   "remover perfil": "Tira este perfil ICC da lista. O arquivo original no seu computador não é apagado.",
   "simular papel": "Mostra também a cor e o brilho do papel (branco do papel e preto da tinta), como no impresso de verdade.",
   "intenção da prova": "Como as cores fora do papel são trazidas para dentro. Perceptual comprime todas as cores de leve; colorimétrico relativo mantém as que cabem e corta só as de fora. Use a que o laboratório indicar.",

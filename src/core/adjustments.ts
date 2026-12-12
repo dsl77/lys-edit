@@ -73,6 +73,7 @@ export const ADJUSTMENT_GROUPS = {
   fundo: ['bgMode', 'bgColor', 'bgColor2', 'bgImage', 'bgImageBlur', 'bgEdge'],
   locais: ['locals'],
   manchas: ['spots'],
+  perfil: ['cameraProfile'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
 
 export type AdjustmentGroup = keyof typeof ADJUSTMENT_GROUPS
@@ -87,6 +88,7 @@ export const GROUP_LABELS: Record<AdjustmentGroup, string> = {
   efeitos: 'Efeitos',
   locais: 'Ajustes locais',
   manchas: 'Manchas',
+  perfil: 'Perfil de câmera',
   fundo: 'Troca de fundo',
 }
 

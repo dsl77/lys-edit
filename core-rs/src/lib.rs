@@ -11,6 +11,8 @@ use rawler::imgop::develop::{Intermediate, ProcessingStep, RawDevelop};
 use rawler::rawsource::RawSource;
 use serde::Serialize;
 
+pub mod dcp;
+
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
@@ -138,24 +140,37 @@ pub fn orient<T: Copy + Default>(data: &[T], w: usize, h: usize, n: usize, o: Or
 /// Revela o RAW: demosaico, balanço de branco da câmera, matriz de cor da câmera para sRGB
 /// linear, recorte padrão; depois reduz (se `max_side` > 0), codifica em sRGB e orienta.
 pub fn develop(bytes: &[u8], max_side: usize) -> Result<Developed, String> {
+  develop_with(bytes, max_side, None)
+}
+
+/// Revela com um perfil de câmera DCP opcional: sem ele, usa a matriz da câmera do `rawler`.
+pub fn develop_with(bytes: &[u8], max_side: usize, profile: Option<&dcp::Dcp>) -> Result<Developed, String> {
   let src = RawSource::new_from_slice(bytes);
   let decoder = rawler::get_decoder(&src).map_err(err)?;
   let raw = decoder.raw_image(&src, &RawDecodeParams::default(), false).map_err(err)?;
   let orientation = raw.orientation;
-  let dev = RawDevelop::new_with(&[
-    ProcessingStep::Rescale,
-    ProcessingStep::Demosaic,
-    ProcessingStep::FujiRotate,
-    ProcessingStep::CropActiveArea,
-    ProcessingStep::WhiteBalance,
-    ProcessingStep::Calibrate,
-    ProcessingStep::CropDefault,
-  ]);
+  let mut steps = vec![ProcessingStep::Rescale, ProcessingStep::Demosaic, ProcessingStep::FujiRotate, ProcessingStep::CropActiveArea, ProcessingStep::WhiteBalance];
+  // Com perfil DCP, a cor sai da câmera sem a matriz do rawler: o perfil faz essa parte.
+  if profile.is_none() {
+    steps.push(ProcessingStep::Calibrate);
+  }
+  steps.push(ProcessingStep::CropDefault);
+  let dev = RawDevelop::new_with(&steps);
+  let wb = if raw.wb_coeffs[0].is_nan() { [1.0, 1.0, 1.0, 1.0] } else { raw.wb_coeffs };
   let (rgb, w, h) = match dev.develop_intermediate(&raw).map_err(err)? {
     Intermediate::ThreeColor(p) => {
       let d = p.dim();
-      (p.flatten(), d.w, d.h)
+      let mut v = p.flatten();
+      if profile.is_some() {
+        for px in v.chunks_exact_mut(3) {
+          px[0] *= wb[0];
+          px[1] *= wb[1];
+          px[2] *= wb[2];
+        }
+      }
+      (v, d.w, d.h)
     }
+    Intermediate::Monochrome(_) | Intermediate::FourColor(_) if profile.is_some() => return develop_with(bytes, max_side, None),
     Intermediate::Monochrome(p) => {
       let d = p.dim();
       (p.data.iter().flat_map(|v| [*v, *v, *v]).collect(), d.w, d.h)
@@ -166,7 +181,11 @@ pub fn develop(bytes: &[u8], max_side: usize) -> Result<Developed, String> {
     }
   };
   let factor = if max_side > 0 { w.max(h).div_ceil(max_side).max(1) } else { 1 };
-  let (rgb, w, h) = box_downscale(&rgb, w, h, factor);
+  let (mut rgb, w, h) = box_downscale(&rgb, w, h, factor);
+  if let Some(p) = profile {
+    let n = |c: f32| if c > 0.0 { 1.0 / c as f64 } else { 1.0 };
+    p.apply(&mut rgb, [n(wb[0]), n(wb[1]), n(wb[2])]);
+  }
   let mut rgba = vec![0u16; w * h * 4];
   let one = f16::from_f32(1.0).to_bits();
   for (i, px) in rgb.chunks_exact(3).enumerate() {
@@ -243,6 +262,25 @@ mod tests {
     assert!((srgb_encode(1.0) - 1.0).abs() < 1e-4);
     assert!(srgb_encode(2.0) > 1.0);
     assert_eq!(srgb_encode(-1.0), 0.0);
+  }
+
+  /// Com um DCP feito da própria matriz da câmera, a cor deve ficar perto da revelação padrão.
+  #[test]
+  fn dcp_da_propria_matriz_parece_o_padrao() {
+    let Ok(bytes) = std::fs::read("/tmp/raw/RAW_CANON_5DMARK2_PREPROD.CR2") else { return };
+    let src = RawSource::new_from_slice(&bytes);
+    let decoder = rawler::get_decoder(&src).unwrap();
+    let raw = decoder.raw_image(&src, &RawDecodeParams::default(), false).unwrap();
+    let (_, m) = raw.color_matrix_find_first([rawler::imgop::xyz::Illuminant::D65]).unwrap();
+    let cm: [f64; 9] = std::array::from_fn(|i| m[i] as f64);
+    let profile = dcp::Dcp::parse(&dcp::tests::build(None, cm, None, None)).unwrap();
+    let a = develop(&bytes, 256).unwrap();
+    let b = develop_with(&bytes, 256, Some(&profile)).unwrap();
+    let mean = |d: &Developed, c: usize| d.rgba_f16.chunks_exact(4).map(|p| f16::from_bits(p[c]).to_f32() as f64).sum::<f64>() / (d.width * d.height) as f64;
+    for c in 0..3 {
+      let (x, y) = (mean(&a, c), mean(&b, c));
+      assert!((x - y).abs() < 0.06, "canal {c}: padrão {x:.3} x DCP {y:.3}");
+    }
   }
 
   #[test]
