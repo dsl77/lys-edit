@@ -60,6 +60,11 @@ body::before {
 }
 #root { position: relative; z-index: 1; }
 button, input, select { font: inherit; color: inherit; }
+/* Lista aberta dos menus: fundo escuro da identidade (o sistema pinta de claro se não for dito). */
+select { color-scheme: dark; }
+select option, select optgroup { background-color: #12353b; color: #f7f5ef; }
+select option:checked { background-color: #1d4a51; color: #a8f0d0; }
+select option:disabled { color: #8fa3a0; }
 h1, h2, h3 { font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 h1 { font-size: 28px; line-height: 1.1; }
 h2 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
