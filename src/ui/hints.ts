@@ -12,6 +12,20 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "pessoas": "Separa as fotos por pessoa: reconhece quem aparece em cada foto, neste computador, para dar nomes e criar galerias por convidado.",
+  "encontrar pessoas": "Analisa os rostos das fotos que ainda não passaram pela busca e agrupa por pessoa. Roda neste computador, em segundo plano; dá para parar e continuar depois.",
+  "parar busca": "Interrompe a busca. O que já foi analisado fica guardado; clique em Encontrar pessoas para continuar de onde parou.",
+  "agrupamento": "Quão parecidos os rostos precisam ser para ficarem juntos. Solto junta mais (use se a mesma pessoa aparece em vários grupos); Rigoroso separa mais (use se pessoas diferentes ficaram juntas).",
+  "mostrar quem aparece em uma foto só": "Mostra também os rostos que aparecem em uma única foto, como convidados de passagem e pessoas ao fundo.",
+  "todas as pessoas": "Volta para a lista de todas as pessoas encontradas.",
+  "nome da pessoa": "Nome de quem aparece nestas fotos. Com nome, a pessoa fica guardada e as próximas fotos dela entram sozinhas no grupo. Usar o mesmo nome em dois grupos junta os dois. Apagar o nome esquece a pessoa.",
+  "selecionar estas fotos": "Seleciona todas as fotos desta pessoa e abre a área Selecionar com elas.",
+  "galeria desta pessoa": "Abre o Lote só com as fotos desta pessoa, na etapa Galeria do cliente. A pessoa precisa ter um nome.",
+  "esquecer esta pessoa": "Apaga o nome e as correções desta pessoa. Os rostos voltam a ser agrupados automaticamente; nenhuma foto é apagada.",
+  "juntar com": "Se esta pessoa e outra da lista são a mesma, escolha a outra aqui para juntar os rostos num grupo só.",
+  "não é esta pessoa": "Tira este rosto do grupo (reconhecimento errado). Ele não volta a ser agrupado.",
+  "de uma pessoa": "Usa no lote só as fotos em que a pessoa escolhida aparece. Rejeitadas ficam de fora. Dê nomes às pessoas na área Pessoas.",
+  "pessoa": "Pessoa cujas fotos formam o lote. Só aparecem pessoas que já têm nome na área Pessoas.",
   "perfil de câmera": "Cor de partida da revelação do RAW, antes dos seus ajustes. \"Padrão do NORVA Pro\" usa a matriz da câmera; carregue um perfil DCP (da Adobe, do fabricante ou feito com cartela de cor) para outra interpretação de cor. Só para fotos RAW.",
   "remover perfil de câmera": "Tira este perfil DCP da lista. As fotos que o usavam voltam ao padrão; o arquivo no seu computador não é apagado.",
   "remover perfil": "Tira este perfil ICC da lista. O arquivo original no seu computador não é apagado.",
@@ -276,6 +290,7 @@ export function hintFor(el: Element): string | undefined {
   if (el.closest('.strip')) return 'Clique para abrir esta foto. Ctrl+clique seleciona várias para sincronizar ajustes.'
   if (el.closest('.list') && (() => { const a = el.closest('aside'); return a ? ptAttr(a, 'aria-label')?.startsWith('Histórico') : false })()) return 'Volta a foto para este passo do histórico.'
   if (el.closest('.locals-list')) return 'Seleciona este ajuste local para editar ou mover.'
+  if (el.closest('.person-card')) return 'Abre esta pessoa para dar nome, conferir os rostos, corrigir enganos e criar a galeria dela.'
   if (el.closest('.style-card') && !HINTS[key]) return 'Usa este estilo na edição automática.'
   return HINTS[key]
 }

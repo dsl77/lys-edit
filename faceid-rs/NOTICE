@@ -1,0 +1,5 @@
+Modelo de reconhecimento de rostos: SFace (face_recognition_sface_2021dec), do OpenCV Zoo
+https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
+Licença Apache 2.0. Autoria: Yaoyao Zhong (SFace) e Chengrui Wang (conversão ONNX).
+O NORVA Pro redistribui o modelo convertido para o formato NFID (src/core/ia/sface-norva.bin.gz):
+normalizações dobradas nas convoluções e pesos quantizados (8 bits e 4 bits).

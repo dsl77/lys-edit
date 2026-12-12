@@ -25,4 +25,9 @@ export interface FaceInfo {
   sharpness: number
   /** Contornos normalizados [x0, y0, x1, y1, ...] de cada região. */
   poly: Record<FaceRegion, number[]>
+  /**
+   * Assinatura de identificação (128 valores de 8 bits em base64) para agrupar por pessoa.
+   * '' = rosto pequeno demais; ausente = ainda não calculada.
+   */
+  sig?: string
 }

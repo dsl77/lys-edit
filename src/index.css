@@ -400,3 +400,25 @@ input[type=range]:disabled { cursor: default; }
 .batch-card > section > h3:first-child { display: none; }
 .dock select.proof-select.narrow { max-width: 170px; }
 .camera-profile select { flex: 1; min-width: 0; }
+
+/* Pessoas */
+.people-main { gap: 16px; overflow-y: auto; }
+.people-run { display: flex; flex-direction: column; gap: 10px; }
+.people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.person-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px 12px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,0.025); color: var(--text); font: inherit; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; }
+.person-card:hover { background: rgba(255,255,255,0.06); border-color: rgba(168,240,208,0.35); }
+.person-card strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.face-crop { position: relative; overflow: hidden; border-radius: 50%; background: #142124; border: 2px solid rgba(168,240,208,0.28); flex: 0 0 auto; }
+.face-crop img { position: absolute; max-width: none; display: block; }
+.face-crop.empty { display: grid; place-items: center; color: var(--quiet); }
+.people-detail { display: flex; flex-direction: column; gap: 14px; }
+.person-top { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+.person-top .face-crop { border-width: 3px; border-color: rgba(168,240,208,0.5); }
+.person-info { flex: 1; min-width: 260px; max-width: 620px; display: flex; flex-direction: column; gap: 12px; }
+.face-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.face-tile { position: relative; justify-self: center; }
+.face-tile .face-crop { border-radius: 14px; }
+.face-x { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(255,159,107,0.5); background: #1a2427; color: var(--warn); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.face-tile:hover .face-x, .face-x:focus-visible { opacity: 1; }
+.people-empty strong { color: var(--text); font-size: 15px; }
+.people-empty span { max-width: 380px; }

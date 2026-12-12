@@ -4,12 +4,15 @@
 import { FaceLandmarker, ImageSegmenter } from '@mediapipe/tasks-vision'
 import { laplacianVariance, sharpnessScore, toGray } from './analysis'
 import { FACE_REGIONS, type FaceInfo } from './faceTypes'
+import { alignTransform, encodeSig, FACE_SIDE } from './faceAlign'
 
 interface Urls {
   loader: string
   wasm: string
   model: string
   segmenter: string
+  faceid: string
+  faceModel: string
 }
 
 /** Os arquivos vêm comprimidos em gzip para não pesar no app; descomprime aqui. */
@@ -45,6 +48,50 @@ const getSegmenter = () =>
       outputCategoryMask: false,
     }),
   ))
+// Identificação de pessoas (rede de 6 MB em WebAssembly): só carrega quando alguém pede
+// para encontrar pessoas. A memória volta ao sistema quando o worker dorme.
+interface FaceId {
+  memory: WebAssembly.Memory
+  nfid_alloc(n: number): number
+  nfid_free(p: number, n: number): void
+  nfid_load(p: number, n: number): number
+  nfid_embed(p: number): number
+}
+let faceId: Promise<{ ex: FaceId; input: number }> | undefined
+const getFaceId = () =>
+  (faceId ??= urls.then(async (u) => {
+    const [code, model] = await Promise.all([gunzip(u.faceid), gunzip(u.faceModel)])
+    const { instance } = await WebAssembly.instantiate(code as BufferSource, {})
+    const ex = instance.exports as unknown as FaceId
+    const p = ex.nfid_alloc(model.length)
+    new Uint8Array(ex.memory.buffer, p, model.length).set(model)
+    const ok = ex.nfid_load(p, model.length)
+    ex.nfid_free(p, model.length)
+    if (!ok) throw new Error('modelo de identificação inválido')
+    return { ex, input: ex.nfid_alloc(FACE_SIDE * FACE_SIDE * 4) }
+  }))
+
+/** Assinatura de cada rosto ('' quando o rosto é pequeno demais para identificar). */
+async function signatures(bmp: ImageBitmap, faces: Pick<FaceInfo, 'poly'>[]): Promise<string[]> {
+  const { ex, input } = await getFaceId()
+  const c = new OffscreenCanvas(FACE_SIDE, FACE_SIDE)
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.imageSmoothingQuality = 'high'
+  return faces.map((f) => {
+    const t = alignTransform(f.poly, bmp.width, bmp.height)
+    if (!t) return ''
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, FACE_SIDE, FACE_SIDE)
+    ctx.setTransform(t[0], t[1], t[2], t[3], t[4], t[5])
+    ctx.drawImage(bmp, 0, 0)
+    const px = ctx.getImageData(0, 0, FACE_SIDE, FACE_SIDE).data
+    new Uint8Array(ex.memory.buffer, input, px.length).set(px)
+    const out = ex.nfid_embed(input)
+    return out ? encodeSig(new Float32Array(ex.memory.buffer, out, 128)) : ''
+  })
+}
+
 const ready = Promise.all([fileset, urls.then((u) => gunzip(u.model))]).then(async ([fs, model]) => {
   return FaceLandmarker.createFromOptions(fs, {
     baseOptions: { modelAssetBuffer: model, delegate: 'CPU' },
@@ -76,9 +123,25 @@ function faceSharpness(bmp: ImageBitmap, box: [number, number, number, number]):
   return sharpnessScore(laplacianVariance(toGray(img), cw, ch))
 }
 
-self.onmessage = async (e: MessageEvent<{ op: 'init'; urls: Urls } | { op: 'detect' | 'segment'; id: number; bitmap: ImageBitmap }>) => {
+type Req =
+  | { op: 'init'; urls: Urls }
+  | { op: 'detect' | 'segment'; id: number; bitmap: ImageBitmap }
+  | { op: 'sign'; id: number; bitmap: ImageBitmap; faces: Pick<FaceInfo, 'poly'>[] }
+
+self.onmessage = async (e: MessageEvent<Req>) => {
   const req = e.data
   if (req.op === 'init') return resolveUrls(req.urls)
+  if (req.op === 'sign') {
+    try {
+      const result = await signatures(req.bitmap, req.faces)
+      req.bitmap.close()
+      self.postMessage({ id: req.id, ok: true, result })
+    } catch (err) {
+      req.bitmap.close()
+      self.postMessage({ id: req.id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
   if (req.op === 'segment') {
     try {
       const seg = await getSegmenter()

@@ -3,7 +3,7 @@ import { defaultAdjustments } from './adjustments'
 import { analyze, applyFaces, groupBursts } from './analysis'
 import { copyVerified, readPhoto, type FileEntry } from './desktop'
 import { subfolderFor, type IngestSettings } from './ingest'
-import { detectFaces } from './faces'
+import { detectFaces, signFaces } from './faces'
 import { exifDate, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview } from './raw'
 import type { AssetMeta, CameraInfo, Preset } from './types'
 
@@ -279,6 +279,47 @@ export async function analyzeMissingFaces(
   }
   onProgress(done, todo.length)
   return done
+}
+
+/** Fotos que ainda precisam passar pela identificação de pessoas. */
+export const needsPeople = (a: AssetMeta) => a.faces === undefined || a.faces.some((f) => f.sig === undefined)
+
+/**
+ * Calcula a assinatura de cada rosto para separar as fotos por pessoa. Lê a foto uma vez,
+ * detecta rostos se ainda faltar e não grava nada em disco além do próprio catálogo.
+ */
+export async function findPeopleSignatures(
+  assets: AssetMeta[],
+  onResult: (id: string, patch: (a: AssetMeta) => AssetMeta) => void,
+  onProgress: (done: number, total: number) => void,
+  shouldStop: () => boolean = () => false,
+): Promise<{ done: number; failed: boolean }> {
+  const todo = assets.filter(needsPeople)
+  let done = 0
+  let failed = false
+  for (const a of todo) {
+    if (shouldStop()) break
+    onProgress(done, todo.length)
+    const blob = a.raw ? await rawPreviewFor(a) : await getOriginal(a.id)
+    if (blob) {
+      const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' }).catch(() => undefined)
+      if (bitmap) {
+        const faces = a.faces ?? (await detectFaces(bitmap))
+        const sigs = faces && (await signFaces(bitmap, faces))
+        bitmap.close()
+        if (faces && sigs) {
+          const signed = faces.map((f, i) => ({ ...f, sig: sigs[i] ?? '' }))
+          onResult(a.id, (cur) => ({ ...cur, faces: signed, analysis: cur.faces ? cur.analysis : cur.analysis && applyFaces(cur.analysis, signed) }))
+        } else if (!sigs) {
+          failed = true
+          break
+        }
+      }
+    }
+    done++
+  }
+  onProgress(done, todo.length)
+  return { done, failed }
 }
 
 async function rawPreviewFor(a: AssetMeta): Promise<Blob | undefined> {

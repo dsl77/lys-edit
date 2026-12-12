@@ -1,5 +1,5 @@
 import { Tooltips } from './ui/Tooltip'
-import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal } from 'lucide-react'
+import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal, Users } from 'lucide-react'
 import { Logo } from './ui/Logo'
 import { LANGS, applyLang, initialLang, type Lang } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -11,13 +11,15 @@ import { BatchView } from './ui/BatchView'
 import { CullingView } from './ui/CullingView'
 import { EditorView } from './ui/EditorView'
 import { ImportView } from './ui/ImportView'
+import { PeopleView } from './ui/PeopleView'
 
-export type Workspace = 'importar' | 'selecionar' | 'editar' | 'lote'
+export type Workspace = 'importar' | 'selecionar' | 'pessoas' | 'editar' | 'lote'
 export type Mode = 'simples' | 'avancado' | 'tecnico'
 
 const WORKSPACES: { id: Workspace; label: string; Icon: typeof ImageDown }[] = [
   { id: 'importar', label: 'Importar', Icon: ImageDown },
   { id: 'selecionar', label: 'Selecionar', Icon: LayoutGrid },
+  { id: 'pessoas', label: 'Pessoas', Icon: Users },
   { id: 'editar', label: 'Editar', Icon: SlidersHorizontal },
   { id: 'lote', label: 'Lote', Icon: PackageCheck },
 ]
@@ -236,6 +238,8 @@ export default function App() {
         <ImportView api={api} />
       ) : workspace === 'selecionar' ? (
         <CullingView api={api} />
+      ) : workspace === 'pessoas' ? (
+        <PeopleView api={api} />
       ) : workspace === 'editar' ? (
         <EditorView api={api} />
       ) : (

@@ -1,5 +1,5 @@
-import { Bookmark, Check, Download, FileArchive, FolderDown, Globe, Images, Sparkles, Star } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { Bookmark, Check, Download, FileArchive, FolderDown, Globe, Images, Sparkles, Star, User } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { applyPartial } from '../core/adjustments'
 import { canWriteToFolder, DEFAULT_EXPORT, ExportJob, folderSink, formatDuration, zipSink, type ExportSettings, type JobState } from '../core/exporter'
@@ -8,13 +8,15 @@ import { useThumb } from './useThumb'
 import { AutoEditSection } from './AutoEditSection'
 import { GallerySection } from './GallerySection'
 import { desktopFolderSink, isDesktop } from '../core/desktop'
+import { groupPeople, loadBook, type PeopleBook } from '../core/people'
+import { loadStrictness } from './PeopleView'
 
 function MosaicItem({ id }: { id: string }) {
   const url = useThumb(id)
   return <div>{url && <img src={url} alt="" loading="lazy" />}</div>
 }
 
-type Scope = 'escolhidas' | 'selecionadas' | 'estrelas' | 'todas'
+type Scope = 'escolhidas' | 'selecionadas' | 'estrelas' | 'pessoa' | 'todas'
 type Step = 'auto' | 'preset' | 'exportar' | 'galeria'
 
 const STEPS: { id: Step; label: string; desc: string; Icon: typeof Sparkles }[] = [
@@ -35,7 +37,25 @@ function download(blob: Blob, name: string) {
 
 export function BatchView({ api }: { api: CatalogApi }) {
   const { assets, selection, presets, updateMany, notify } = api
-  const [scope, setScope] = useState<Scope>(assets.some((a) => a.flag === 'pick') ? 'escolhidas' : 'todas')
+  const [scope, setScope] = useState<Scope>(() => {
+    // Vindo da área Pessoas ("Galeria desta pessoa"): já abre com a pessoa escolhida.
+    if (localStorage.getItem('lys:lote-escopo') === 'pessoa') {
+      localStorage.removeItem('lys:lote-escopo')
+      return 'pessoa'
+    }
+    return assets.some((a) => a.flag === 'pick') ? 'escolhidas' : 'todas'
+  })
+  const [book, setBook] = useState<PeopleBook>()
+  useEffect(() => {
+    void loadBook().then(setBook)
+  }, [])
+  const [personId, setPersonIdState] = useState(() => localStorage.getItem('lys:lote-pessoa') ?? '')
+  const setPersonId = (id: string) => {
+    setPersonIdState(id)
+    localStorage.setItem('lys:lote-pessoa', id)
+  }
+  const named = useMemo(() => (book?.people.some((p) => p.name) ? groupPeople(assets, book, loadStrictness()).filter((g) => g.name) : []), [assets, book])
+  const personPhotos = useMemo(() => new Set(named.find((g) => g.id === personId)?.photos ?? []), [named, personId])
   const [minStars, setMinStars] = useState(3)
   const [settings, setSettings] = useState<ExportSettings>(() => {
     try {
@@ -60,10 +80,11 @@ export function BatchView({ api }: { api: CatalogApi }) {
       if (scope === 'escolhidas') return a.flag === 'pick'
       if (scope === 'selecionadas') return selection.has(a.id)
       if (scope === 'estrelas') return a.rating >= minStars
+      if (scope === 'pessoa') return personPhotos.has(a.id) && a.flag !== 'reject'
       return a.flag !== 'reject'
     })
     return list.sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name))
-  }, [assets, scope, selection, minStars])
+  }, [assets, scope, selection, minStars, personPhotos])
 
   const set = <K extends keyof ExportSettings>(k: K, v: ExportSettings[K]) => {
     const next = { ...settings, [k]: v }
@@ -105,6 +126,7 @@ export function BatchView({ api }: { api: CatalogApi }) {
     { id: 'escolhidas', label: 'Escolhidas', count: picks, desc: 'Marcadas com P na seleção' },
     { id: 'selecionadas', label: 'Selecionadas', count: selection.size, desc: 'Selecionadas na grade ou na tira' },
     { id: 'estrelas', label: 'Por estrelas', desc: 'A partir de um mínimo de estrelas' },
+    { id: 'pessoa', label: 'De uma pessoa', desc: 'Fotos em que um convidado aparece' },
     { id: 'todas', label: 'Todas, menos rejeitadas', desc: 'Tudo o que não foi rejeitado' },
   ]
   const fmtLabel = settings.format === 'image/png' ? 'PNG' : settings.format === 'image/webp' ? 'WebP' : 'JPEG'
@@ -144,6 +166,25 @@ export function BatchView({ api }: { api: CatalogApi }) {
                 </option>
               ))}
             </select>
+          </div>
+        )}
+        {scope === 'pessoa' && (
+          <div className="field">
+            <label htmlFor="lote-pessoa">
+              <User size={12} /> Pessoa
+            </label>
+            {named.length ? (
+              <select id="lote-pessoa" value={personId} onChange={(e) => setPersonId(e.target.value)}>
+                <option value="">Escolha a pessoa…</option>
+                {named.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {`${g.name} (${g.photos.length})`}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="quiet">Nenhuma pessoa com nome ainda. Dê nomes na área Pessoas.</div>
+            )}
           </div>
         )}
         <div className="divider" />

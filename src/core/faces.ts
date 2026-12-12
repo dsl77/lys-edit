@@ -3,6 +3,8 @@ import loaderUrl from './ia/vision_wasm_internal.js.gz?url'
 import wasmUrl from './ia/vision_wasm_internal.wasm.gz?url'
 import modelUrl from './ia/face_landmarker.task.gz?url'
 import segUrl from './ia/selfie_segmenter.tflite.gz?url'
+import faceIdUrl from './ia/faceid.wasm.gz?url'
+import faceModelUrl from './ia/sface-norva.bin.gz?url'
 import type { FaceInfo } from './faceTypes'
 
 export type { FaceInfo } from './faceTypes'
@@ -36,7 +38,7 @@ function get(): Worker {
     if (p) (ok ? p.resolve(result) : p.reject(new Error(error)))
   }
   const abs = (u: string) => new URL(u, location.href).href
-  worker.postMessage({ op: 'init', urls: { loader: abs(loaderUrl), wasm: abs(wasmUrl), model: abs(modelUrl), segmenter: abs(segUrl) } })
+  worker.postMessage({ op: 'init', urls: { loader: abs(loaderUrl), wasm: abs(wasmUrl), model: abs(modelUrl), segmenter: abs(segUrl), faceid: abs(faceIdUrl), faceModel: abs(faceModelUrl) } })
   return worker
 }
 
@@ -65,6 +67,30 @@ export async function detectFaces(source: ImageBitmap | Blob): Promise<FaceInfo[
     console.warn('[NORVA] falha na IA de rostos:', err)
     // Três falhas seguidas: a IA não roda neste aparelho; o app segue sem ela.
     if (++failures >= 3) disabled = true
+    return undefined
+  }
+}
+
+/**
+ * Assinatura de identificação de cada rosto já detectado (para separar as fotos por pessoa).
+ * Usa os contornos guardados para alinhar o rosto; devolve '' para rostos pequenos demais e
+ * `undefined` se a IA não rodar neste aparelho.
+ */
+export async function signFaces(source: ImageBitmap | Blob, faces: Pick<FaceInfo, 'poly'>[]): Promise<string[] | undefined> {
+  if (!faces.length) return []
+  try {
+    const probe = source instanceof Blob ? await createImageBitmap(source, { imageOrientation: 'from-image' }) : source
+    const s = Math.min(1, DETECT_SIDE / Math.max(probe.width, probe.height))
+    const bitmap = await createImageBitmap(probe, { resizeWidth: Math.max(1, Math.round(probe.width * s)), resizeHeight: Math.max(1, Math.round(probe.height * s)), resizeQuality: 'high' })
+    if (probe !== source) probe.close()
+    const id = ++seq
+    const poly = faces.map((f) => ({ poly: f.poly }))
+    return await new Promise<string[]>((resolve, reject) => {
+      pending.set(id, { resolve, reject })
+      get().postMessage({ op: 'sign', id, bitmap, faces: poly }, [bitmap])
+    })
+  } catch (err) {
+    console.warn('[NORVA] identificação de pessoas indisponível:', err)
     return undefined
   }
 }
