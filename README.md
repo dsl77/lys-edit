@@ -1,6 +1,6 @@
 # NORVA Pro
 
-Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.20**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
+Suíte profissional de seleção, edição e entrega de fotos. Esta é a **versão 0.21**: o mesmo app roda no navegador (um único arquivo HTML) e como app desktop (Tauri 2). A leitura de RAW vem de um núcleo próprio em Rust, que roda nativo no desktop e em WebAssembly no navegador. A IA de rostos (detector e 478 pontos faciais, MediaPipe Face Landmarker, Apache 2.0) roda na própria máquina, sem enviar fotos para fora.
 
 ## O que já funciona
 
