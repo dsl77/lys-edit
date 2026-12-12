@@ -1,19 +1,20 @@
-/**
- * Marca do NORVA Pro: o N de duas barras em menta (Mint Signal) cortadas por uma faixa
- * diagonal clara (Warm White). Os mesmos polígonos servem para o ícone do app e o favicon.
- */
-export const MARK = {
-  left: '4.5,7.2 10,12.6 10,28.6 4.5,26.6',
-  right: '22,5.6 27.5,3.4 27.5,24.8 22,19.4',
-  band: '6.8,3.4 12.9,3.4 25.4,28.6 19.3,28.6',
-}
+import { FULL_VIEWBOX, LOGO_DIAG, LOGO_MINT, LOGO_WORD, MARK_VIEWBOX } from './logoPaths'
 
-export function Logo({ size = 30 }: { size?: number }) {
+/**
+ * Logo do NORVA Pro na versão para fundo escuro: barras em Mint Signal, diagonal e nome em
+ * Warm White. `full` mostra a marca com o nome; sem ele, só o N.
+ */
+export function Logo({ height = 26, full = false }: { height?: number; full?: boolean }) {
+  const [, , w, h] = (full ? FULL_VIEWBOX : MARK_VIEWBOX).split(' ').map(Number)
   return (
-    <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <polygon points={MARK.left} fill="#a8f0d0" />
-      <polygon points={MARK.right} fill="#a8f0d0" />
-      <polygon points={MARK.band} fill="#f7f5ef" />
+    <svg className="logo" height={height} width={Math.round((height * w) / h)} viewBox={full ? FULL_VIEWBOX : MARK_VIEWBOX} aria-hidden="true">
+      {LOGO_MINT.map((d) => (
+        <path key={d.slice(0, 12)} d={d} fill="#a8f0d0" />
+      ))}
+      {LOGO_DIAG.map((d) => (
+        <path key={d.slice(0, 12)} d={d} fill="#f7f5ef" />
+      ))}
+      {full && LOGO_WORD.map((d) => <path key={d.slice(0, 12)} d={d} fill="#f7f5ef" />)}
     </svg>
   )
 }

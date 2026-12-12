@@ -176,11 +176,8 @@ export default function App() {
     <div className={`app ${reduceTransparency ? 'reduce-transparency' : ''}`}>
       <Tooltips />
       <header className="glass topbar">
-        <div className="brand" aria-label="NORVA Pro">
-          <Logo />
-          <div>
-            NORVA<span>Pro</span>
-          </div>
+        <div className="brand" role="img" aria-label="NORVA Pro">
+          <Logo full height={28} />
         </div>
         <nav className="tabs" aria-label="Áreas de trabalho">
           {WORKSPACES.map((w) => (
