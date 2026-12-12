@@ -638,5 +638,18 @@
  "Corrige luz e cor de cada foto do lote e aplica por cima o estilo que o sistema aprendeu das suas edições.": "Fixes light and color on each photo in the batch, then applies the style the system learned from your edits.",
  "Aplica os ajustes de um preset salvo em todas as fotos do lote.": "Applies a saved preset's settings to every photo in the batch.",
  "Gera os arquivos finais (JPEG, PNG ou WebP) das fotos do lote, numa pasta ou em ZIP.": "Creates the final files (JPEG, PNG or WebP) for the batch photos, in a folder or a ZIP.",
- "Cria uma página com as fotos do lote para o cliente escolher as favoritas.": "Creates a page with the batch photos for the client to pick favorites."
+ "Cria uma página com as fotos do lote para o cliente escolher as favoritas.": "Creates a page with the batch photos for the client to pick favorites.",
+ "Papel ou perfil que a prova simula. Os quatro primeiros são aproximações; em Perfis ICC, carregue o perfil do seu laboratório ou gráfica (.icc ou .icm) para uma prova exata.": "Paper or profile the proof simulates. The first four are approximations; under ICC profiles, load your lab or printer profile (.icc or .icm) for an exact proof.",
+ "Como as cores fora do papel são trazidas para dentro. Perceptual comprime todas as cores de leve; colorimétrico relativo mantém as que cabem e corta só as de fora. Use a que o laboratório indicar.": "How colors outside the paper are brought inside. Perceptual compresses all colors slightly; relative colorimetric keeps the ones that fit and clips only those outside. Use the one your lab recommends.",
+ "Mostra também a cor e o brilho do papel (branco do papel e preto da tinta), como no impresso de verdade.": "Also shows the paper color and brightness (paper white and ink black), as in the real print.",
+ "Tira este perfil ICC da lista. O arquivo original no seu computador não é apagado.": "Removes this ICC profile from the list. The original file on your computer is not deleted.",
+ "Simulação aproximada": "Approximate simulation",
+ "Perfis ICC": "ICC profiles",
+ "Carregar perfil ICC…": "Load ICC profile…",
+ "Intenção da prova": "Proof intent",
+ "Perceptual": "Perceptual",
+ "Colorimétrico relativo": "Relative colorimetric",
+ "Simular papel": "Simulate paper",
+ "Remover perfil": "Remove profile",
+ "Arquivo do perfil ICC": "ICC profile file"
 }

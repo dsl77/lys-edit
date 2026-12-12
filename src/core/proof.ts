@@ -1,3 +1,4 @@
+import { buildProofLut, parseIcc, type IccProfile } from './icc'
 /**
  * Prova de cor para impressão (simulação aproximada, sem perfil ICC do laboratório):
  * mostra na tela como a foto tende a sair no papel. O papel não é tão branco quanto a tela,
@@ -32,4 +33,27 @@ export function proofById(id: string | undefined): ProofCondition {
 export function satLimit(sat: number, lightness: number): number {
   const d = Math.abs(2 * lightness - 1)
   return sat * (1 - 0.65 * d * d)
+}
+
+// ---------- Perfis ICC reais ----------
+
+
+const parsed = new Map<string, IccProfile>()
+const luts = new Map<string, Uint8Array>()
+
+/** Lê o perfil (uma vez) e devolve a tabela 3D da prova, guardada só em memória. */
+export function iccProofLut(item: { id: string; name: string; data: ArrayBuffer }, intent: number, paper: boolean): Uint8Array {
+  const key = `${item.id}|${intent}|${paper ? 1 : 0}`
+  let lut = luts.get(key)
+  if (!lut) {
+    let p = parsed.get(item.id)
+    if (!p) {
+      p = parseIcc(item.data, item.name)
+      parsed.set(item.id, p)
+    }
+    lut = buildProofLut(p, { intent, paper })
+    if (luts.size >= 4) luts.delete(luts.keys().next().value!)
+    luts.set(key, lut)
+  }
+  return lut
 }

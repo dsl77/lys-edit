@@ -98,6 +98,9 @@ uniform int u_proof; // 0 desligado, 1 prova de impressão, 2 prova + aviso de c
 uniform vec3 u_paper;
 uniform float u_ink;
 uniform float u_paperSat;
+uniform highp sampler3D u_proofLut; // tabela 3D do perfil ICC (RGB = como sai no papel, A = fora do papel)
+uniform int u_proofLutOn;
+uniform float u_proofLutSize;
 uniform int u_p3; // saída em Display P3: converte o resultado sem cortar as cores fora do sRGB
 uniform float u_scale; // tamanho relativo a uma prévia de 2048 px, para o retoque parecer igual em qualquer resolução
 
@@ -315,20 +318,28 @@ void main() {
     p = mix(p, vec3(1.0, 0.3, 0.2), max(max(lw.r, lw.g), max(lw.b, lw.a)) * 0.55);
   }
   if (u_proof > 0) {
-    // Prova de impressão: cores além do que o papel alcança (mais nas luzes e sombras extremas)
-    // são trazidas para dentro; depois o branco vira o do papel e o preto, o da tinta.
     vec3 c = clamp(p, 0.0, 1.0);
-    float mx = max(c.r, max(c.g, c.b));
-    float mn = min(c.r, min(c.g, c.b));
-    float lgt = (mx + mn) * 0.5;
-    float d = abs(2.0 * lgt - 1.0);
-    float lim = u_paperSat * (1.0 - 0.65 * d * d);
-    float sat = mx > 0.001 ? (mx - mn) / mx : 0.0;
-    bool outside = sat > lim + 0.02;
-    if (sat > lim) c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, lim / sat);
-    vec3 l = pow(c, vec3(2.2));
-    l = vec3(u_ink) + l * (u_paper - vec3(u_ink));
-    p = pow(l, vec3(1.0 / 2.2));
+    bool outside;
+    if (u_proofLutOn == 1) {
+      // Perfil ICC real: a tabela já traz a cor no papel e o aviso de cor fora do papel.
+      vec4 t = texture(u_proofLut, c * ((u_proofLutSize - 1.0) / u_proofLutSize) + 0.5 / u_proofLutSize);
+      p = t.rgb;
+      outside = t.a > 0.5;
+    } else {
+      // Simulação aproximada: cores além do que o papel alcança (mais nas luzes e sombras
+      // extremas) são trazidas para dentro; depois o branco vira o do papel e o preto, o da tinta.
+      float mx = max(c.r, max(c.g, c.b));
+      float mn = min(c.r, min(c.g, c.b));
+      float lgt = (mx + mn) * 0.5;
+      float d = abs(2.0 * lgt - 1.0);
+      float lim = u_paperSat * (1.0 - 0.65 * d * d);
+      float sat = mx > 0.001 ? (mx - mn) / mx : 0.0;
+      outside = sat > lim + 0.02;
+      if (sat > lim) c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, lim / sat);
+      vec3 l = pow(c, vec3(2.2));
+      l = vec3(u_ink) + l * (u_paper - vec3(u_ink));
+      p = pow(l, vec3(1.0 / 2.2));
+    }
     if (u_proof == 2 && outside) p = mix(p, vec3(0.55, 0.55, 0.6), 0.85);
   }
   if (u_p3 == 1) {
@@ -353,7 +364,7 @@ export interface RenderOptions {
   /** Pinta altas luzes estouradas (vermelho) e sombras empastadas (azul). */
   clip?: boolean
   /** Prova de impressão: condição do papel e se marca as cores que ficam fora dele. */
-  proof?: { white: [number, number, number]; black: number; sat: number; warn: boolean }
+  proof?: { white: [number, number, number]; black: number; sat: number; warn: boolean; /** usa a tabela do perfil ICC carregada com setProofLut */ icc?: boolean }
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -379,6 +390,8 @@ export class Renderer {
   private healUniforms = new Map<string, WebGLUniformLocation | null>()
   private bgTex: WebGLTexture | null = null
   private bgAspect = 1
+  private lutTex: WebGLTexture | null = null
+  private lutSize = 0
   /** Imagem de fundo carregada agora (para não decodificar de novo). */
   bgImageId: string | undefined
   private maxLod = 0
@@ -570,6 +583,25 @@ export class Renderer {
   }
 
   /** Carrega pixels RGBA em half float (16 bits por canal), vindos do núcleo RAW. */
+  /** Tabela 3D da prova com perfil ICC (RGBA 8 bits, size³); sem dados, volta à simulação aproximada. */
+  setProofLut(data: Uint8Array | undefined, size = 33) {
+    const gl = this.gl
+    if (this.lutTex) gl.deleteTexture(this.lutTex)
+    this.lutTex = null
+    this.lutSize = 0
+    if (!data) return
+    this.lutTex = gl.createTexture()
+    gl.activeTexture(gl.TEXTURE5)
+    gl.bindTexture(gl.TEXTURE_3D, this.lutTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, size, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE)
+    gl.activeTexture(gl.TEXTURE0)
+    this.lutSize = size
+  }
+
   setImageHalf(data: Uint16Array, w: number, h: number) {
     const gl = this.gl
     if (this.texture) gl.deleteTexture(this.texture)
@@ -732,6 +764,12 @@ export class Renderer {
     gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : opts.showLocal ? 2 : 0)
     gl.uniform1i(this.u('u_clip'), opts.clip ? 1 : 0)
     gl.uniform1i(this.u('u_proof'), opts.proof ? (opts.proof.warn ? 2 : 1) : 0)
+    gl.activeTexture(gl.TEXTURE5)
+    gl.bindTexture(gl.TEXTURE_3D, this.lutTex)
+    gl.uniform1i(this.u('u_proofLut'), 5)
+    gl.uniform1i(this.u('u_proofLutOn'), opts.proof?.icc && this.lutTex ? 1 : 0)
+    gl.uniform1f(this.u('u_proofLutSize'), this.lutSize || 1)
+    gl.activeTexture(gl.TEXTURE0)
     if (opts.proof) {
       gl.uniform3fv(this.u('u_paper'), opts.proof.white)
       f('u_ink', opts.proof.black)
@@ -779,6 +817,7 @@ export class Renderer {
     if (this.extraTex) gl.deleteTexture(this.extraTex)
     if (this.localTex) gl.deleteTexture(this.localTex)
     if (this.bgTex) gl.deleteTexture(this.bgTex)
+    if (this.lutTex) gl.deleteTexture(this.lutTex)
     this.clearHeal()
     if (this.healProgram) gl.deleteProgram(this.healProgram)
     gl.deleteProgram(this.program)

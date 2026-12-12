@@ -12,7 +12,7 @@ export const LANGS: { id: Lang; label: string }[] = [
   { id: 'en', label: 'English' },
 ]
 const KEY = 'lys:idioma'
-const ATTRS = ['aria-label', 'placeholder']
+const ATTRS = ['aria-label', 'placeholder', 'label']
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE'])
 
 let lang: Lang = 'pt'

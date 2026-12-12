@@ -579,5 +579,18 @@
  "Corrige luz e cor de cada foto do lote e aplica por cima o estilo que o sistema aprendeu das suas edições.": "Corrige luz y color de cada foto del lote y aplica encima el estilo que el sistema aprendió de tus ediciones.",
  "Aplica os ajustes de um preset salvo em todas as fotos do lote.": "Aplica los ajustes de un preset guardado a todas las fotos del lote.",
  "Gera os arquivos finais (JPEG, PNG ou WebP) das fotos do lote, numa pasta ou em ZIP.": "Genera los archivos finales (JPEG, PNG o WebP) de las fotos del lote, en una carpeta o en ZIP.",
- "Cria uma página com as fotos do lote para o cliente escolher as favoritas.": "Crea una página con las fotos del lote para que el cliente elija sus favoritas."
+ "Cria uma página com as fotos do lote para o cliente escolher as favoritas.": "Crea una página con las fotos del lote para que el cliente elija sus favoritas.",
+ "Papel ou perfil que a prova simula. Os quatro primeiros são aproximações; em Perfis ICC, carregue o perfil do seu laboratório ou gráfica (.icc ou .icm) para uma prova exata.": "Papel o perfil que simula la prueba. Los cuatro primeros son aproximaciones; en Perfiles ICC, carga el perfil de tu laboratorio o imprenta (.icc o .icm) para una prueba exacta.",
+ "Como as cores fora do papel são trazidas para dentro. Perceptual comprime todas as cores de leve; colorimétrico relativo mantém as que cabem e corta só as de fora. Use a que o laboratório indicar.": "Cómo se traen hacia dentro los colores fuera del papel. Perceptual comprime todos los colores un poco; colorimétrico relativo mantiene los que caben y corta solo los de fuera. Usa la que indique el laboratorio.",
+ "Mostra também a cor e o brilho do papel (branco do papel e preto da tinta), como no impresso de verdade.": "Muestra también el color y el brillo del papel (blanco del papel y negro de la tinta), como en el impreso real.",
+ "Tira este perfil ICC da lista. O arquivo original no seu computador não é apagado.": "Quita este perfil ICC de la lista. El archivo original en tu computadora no se borra.",
+ "Simulação aproximada": "Simulación aproximada",
+ "Perfis ICC": "Perfiles ICC",
+ "Carregar perfil ICC…": "Cargar perfil ICC…",
+ "Intenção da prova": "Intención de la prueba",
+ "Perceptual": "Perceptual",
+ "Colorimétrico relativo": "Colorimétrico relativo",
+ "Simular papel": "Simular papel",
+ "Remover perfil": "Quitar perfil",
+ "Arquivo do perfil ICC": "Archivo del perfil ICC"
 }

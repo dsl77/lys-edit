@@ -12,13 +12,16 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "remover perfil": "Tira este perfil ICC da lista. O arquivo original no seu computador não é apagado.",
+  "simular papel": "Mostra também a cor e o brilho do papel (branco do papel e preto da tinta), como no impresso de verdade.",
+  "intenção da prova": "Como as cores fora do papel são trazidas para dentro. Perceptual comprime todas as cores de leve; colorimétrico relativo mantém as que cabem e corta só as de fora. Use a que o laboratório indicar.",
   "edição automática": "Corrige luz e cor de cada foto do lote e aplica por cima o estilo que o sistema aprendeu das suas edições.",
   "aplicar preset": "Aplica os ajustes de um preset salvo em todas as fotos do lote.",
   "exportar arquivos": "Gera os arquivos finais (JPEG, PNG ou WebP) das fotos do lote, numa pasta ou em ZIP.",
   "galeria do cliente": "Cria uma página com as fotos do lote para o cliente escolher as favoritas.",
   "mínimo de estrelas": "Número mínimo de estrelas para a foto entrar no lote.",
   "prova de impressão": "Simula na tela como a foto sai impressa no papel escolhido: branco do papel, preto da tinta e cores que o papel não alcança. É uma aproximação, sem o perfil ICC do laboratório; não altera a foto nem a exportação.",
-  "papel da prova": "Tipo de papel ou impressão que a prova simula.",
+  "papel da prova": "Papel ou perfil que a prova simula. Os quatro primeiros são aproximações; em Perfis ICC, carregue o perfil do seu laboratório ou gráfica (.icc ou .icm) para uma prova exata.",
   "fora do papel": "Pinta de cinza as cores que esse papel não consegue reproduzir. Reduza a saturação delas para a impressão sair fiel.",
   'idioma da galeria': 'Idioma da página que o cliente recebe (português, espanhol ou inglês). Começa no idioma da interface.',
   idioma: 'Muda o idioma da interface: português, espanhol ou inglês. A escolha fica guardada neste computador.',

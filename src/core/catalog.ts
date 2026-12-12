@@ -316,3 +316,19 @@ export function mergeImported(prev: AssetMeta[], next: AssetMeta[]): AssetMeta[]
   const added = next.filter((a) => !ids.has(a.id))
   return added.length ? regroup([...prev, ...added]) : prev
 }
+
+/** Perfis ICC de impressora ou laboratório para a prova de impressão (guardados no catálogo). */
+export interface StoredIcc {
+  id: string
+  name: string
+  data: ArrayBuffer
+}
+const ICC_KEY = 'prova:perfis-icc'
+export const listIcc = async () => (await get<StoredIcc[]>(ICC_KEY, store)) ?? []
+export async function addIcc(item: StoredIcc) {
+  const list = (await listIcc()).filter((x) => x.id !== item.id)
+  await set(ICC_KEY, [...list, item], store)
+}
+export async function removeIcc(id: string) {
+  await set(ICC_KEY, (await listIcc()).filter((x) => x.id !== id), store)
+}

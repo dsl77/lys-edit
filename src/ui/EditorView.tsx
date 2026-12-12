@@ -1,4 +1,4 @@
-import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, X } from 'lucide-react'
+import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -17,7 +17,9 @@ import type { Spot } from '../core/types'
 import { HSL_BANDS, type Adjustments, type AssetMeta, type LocalAdjustment } from '../core/types'
 import { Slider } from './controls'
 import { Scopes } from './Scopes'
-import { PROOFS, proofById, type ProofId } from '../core/proof'
+import { iccProofLut, PROOFS, proofById } from '../core/proof'
+import { parseIcc } from '../core/icc'
+import { addIcc, listIcc, removeIcc, type StoredIcc } from '../core/catalog'
 import type { ScopeData, ScopeKind } from '../core/scopes'
 import { useThumb } from './useThumb'
 
@@ -52,13 +54,59 @@ export function EditorView({ api }: { api: CatalogApi }) {
   }
   const [clip, setClip] = useState(false)
   const [proofOn, setProofOn] = useState(false)
-  const [proofId, setProofId] = useState<ProofId>(() => proofById(localStorage.getItem('lys:prova') ?? undefined).id)
+  const [proofId, setProofIdState] = useState<string>(() => localStorage.getItem('lys:prova') ?? 'brilhante')
+  const setProofId = (v: string) => {
+    setProofIdState(v)
+    localStorage.setItem('lys:prova', v)
+  }
   const [proofWarn, setProofWarn] = useState(false)
+  const [iccList, setIccList] = useState<StoredIcc[]>([])
+  const [proofIntent, setProofIntent] = useState(() => (localStorage.getItem('lys:prova-intencao') === '0' ? 0 : 1))
+  const [proofPaper, setProofPaper] = useState(() => localStorage.getItem('lys:prova-papel') === '1')
+  const [lutKey, setLutKey] = useState('')
+  const iccInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (proofOn) void listIcc().then(setIccList)
+  }, [proofOn])
+  const icc = proofId.startsWith('icc:') ? iccList.find((x) => `icc:${x.id}` === proofId) : undefined
+  const wantKey = icc ? `${icc.id}|${proofIntent}|${proofPaper}` : ''
+  // A tabela do perfil é montada uma vez por perfil, intenção e papel, e fica só na memória.
+  useEffect(() => {
+    const r = rendererRef.current
+    if (!proofOn || !icc || !r || !ready || wantKey === lutKey) return
+    try {
+      r.setProofLut(iccProofLut(icc, proofIntent, proofPaper), 33)
+      setLutKey(wantKey)
+    } catch (e) {
+      notify(`Não foi possível usar este perfil: ${(e as Error).message}`)
+      setProofId('brilhante')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proofOn, icc, wantKey, lutKey, ready])
   const proof = useMemo(() => {
     if (!proofOn) return undefined
+    if (proofId.startsWith('icc:')) {
+      if (!icc || lutKey !== wantKey) return undefined
+      return { white: [1, 1, 1] as [number, number, number], black: 0, sat: 1, warn: proofWarn, icc: true }
+    }
     const c = proofById(proofId)
     return { white: c.white, black: c.black, sat: c.sat, warn: proofWarn }
-  }, [proofOn, proofId, proofWarn])
+  }, [proofOn, proofId, proofWarn, icc, lutKey, wantKey])
+  const loadIcc = async (file: File) => {
+    try {
+      const data = await file.arrayBuffer()
+      const p = parseIcc(data, file.name.replace(/\.(icc|icm)$/i, ''))
+      p.toLab(1)
+      p.fromLab(1)
+      const item = { id: `${Date.now().toString(36)}-${data.byteLength}`, name: p.name, data }
+      await addIcc(item)
+      setIccList(await listIcc())
+      setProofId(`icc:${item.id}`)
+      notify(`Perfil "${p.name}" carregado.`)
+    } catch (e) {
+      notify(`Não foi possível ler o perfil: ${(e as Error).message}`)
+    }
+  }
   const [hslTab, setHslTab] = useState<'hslHue' | 'hslSat' | 'hslLum'>('hslHue')
   const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
@@ -454,16 +502,75 @@ export function EditorView({ api }: { api: CatalogApi }) {
                   aria-label="Papel da prova"
                   value={proofId}
                   onChange={(e) => {
-                    setProofId(e.target.value as ProofId)
-                    localStorage.setItem('lys:prova', e.target.value)
+                    if (e.target.value === '__carregar') iccInput.current?.click()
+                    else setProofId(e.target.value)
                   }}
                 >
-                  {PROOFS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
+                  <optgroup label="Simulação aproximada">
+                    {PROOFS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Perfis ICC">
+                    {iccList.map((p) => (
+                      <option key={p.id} value={`icc:${p.id}`} data-no-tr>
+                        {p.name}
+                      </option>
+                    ))}
+                    <option value="__carregar">Carregar perfil ICC…</option>
+                  </optgroup>
                 </select>
+                <input
+                  ref={iccInput}
+                  type="file"
+                  accept=".icc,.icm,application/vnd.iccprofile"
+                  hidden
+                  aria-label="Arquivo do perfil ICC"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void loadIcc(f)
+                    e.target.value = ''
+                  }}
+                />
+                {icc && (
+                  <>
+                    <select
+                      className="proof-select narrow"
+                      aria-label="Intenção da prova"
+                      value={proofIntent}
+                      onChange={(e) => {
+                        setProofIntent(Number(e.target.value))
+                        localStorage.setItem('lys:prova-intencao', e.target.value)
+                      }}
+                    >
+                      <option value={0}>Perceptual</option>
+                      <option value={1}>Colorimétrico relativo</option>
+                    </select>
+                    <button
+                      className="btn small"
+                      aria-pressed={proofPaper}
+                      onClick={() => {
+                        setProofPaper((v) => !v)
+                        localStorage.setItem('lys:prova-papel', proofPaper ? '0' : '1')
+                      }}
+                    >
+                      Simular papel
+                    </button>
+                    <button
+                      className="btn small"
+                      aria-label="Remover perfil"
+                      onClick={async () => {
+                        await removeIcc(icc.id)
+                        setIccList(await listIcc())
+                        setProofId('brilhante')
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </>
+                )}
                 <button className="btn small" aria-pressed={proofWarn} onClick={() => setProofWarn((v) => !v)}>
                   Fora do papel
                 </button>
