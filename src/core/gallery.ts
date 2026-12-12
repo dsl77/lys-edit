@@ -140,8 +140,8 @@ const GALLERY_TEXT: Record<'es' | 'en', Record<string, string>> = {
     "Só favoritas": "Solo favoritas",
     "Você pode escolher até ": "Puedes elegir hasta ",
     "Voltar": "Volver",
-    "♡ Favoritar": "♡ Favorita",
-    "♥ Favorita": "♥ Favorita",
+    " Favoritar": " Marcar como favorita",
+    " Favorita": " Favorita",
     "Galeria": "Galería",
   },
   en: {
@@ -184,8 +184,8 @@ const GALLERY_TEXT: Record<'es' | 'en', Record<string, string>> = {
     "Só favoritas": "Favorites only",
     "Você pode escolher até ": "You can pick up to ",
     "Voltar": "Back",
-    "♡ Favoritar": "♡ Favorite",
-    "♥ Favorita": "♥ Favorite",
+    " Favoritar": " Favorite",
+    " Favorita": " Favorite",
     "Galeria": "Gallery",
   },
 }
@@ -235,7 +235,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46vw,260px),
 figure{margin:0;position:relative;aspect-ratio:3/2;background:#1a2129;border-radius:6px;overflow:hidden;cursor:zoom-in}
 figure .ph{position:absolute;inset:0;background:center/cover no-repeat;transition:transform .3s}figure:hover .ph{transform:scale(1.02)}
 .heart{position:absolute;right:8px;bottom:8px;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);border:0;font-size:20px;line-height:1}
-.heart.on{background:#f2c9c4;color:#b3261e}.noted::after{content:"✎";position:absolute;left:10px;bottom:10px;font-size:14px;background:rgba(0,0,0,.5);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+.heart.on{background:#f2c9c4;color:#b3261e}button svg{vertical-align:-4px}.on svg{fill:currentColor}.noted::after{content:"";background:rgba(0,0,0,.5) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z'/%3E%3C/svg%3E") center/14px no-repeat;position:absolute;left:10px;bottom:10px;font-size:14px;background:rgba(0,0,0,.5);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
 .lb{position:fixed;inset:0;z-index:10;background:rgba(6,8,10,.96);display:none;flex-direction:column}.lb.open{display:flex}
 .lb .img{flex:1;min-height:0;margin:8px;background:center/contain no-repeat}
 .lb .tools{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px}
@@ -258,6 +258,8 @@ var D=JSON.parse(document.getElementById('data').textContent);
 var KEY='lys-galeria:'+D.id;var st={fav:{},notes:{}};try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 function save(){localStorage.setItem(KEY,JSON.stringify(st))}
 var app=document.getElementById('app');
+var ICON={heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>'};
+function ic(n){var s=document.createElementNS('http://www.w3.org/2000/svg','svg');var at={viewBox:'0 0 24 24',width:'20',height:'20',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'};for(var k in at)s.setAttribute(k,at[k]);s.innerHTML=ICON[n];return s}
 function el(t,a,c){var e=document.createElement(t);if(a)for(var k in a){if(k==='text')e.textContent=a[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k])}(c||[]).forEach(function(x){e.appendChild(x)});return e}
 if(D.expires&&new Date(D.expires+'T23:59:59')<new Date()){app.appendChild(el('div',{class:'gate'},[el('div',{},[el('h1',{text:D.title}),el('p',{class:'muted',text:'Esta galeria expirou. Fale com o fotógrafo para reabrir.'})])]));return}
 function sha(s){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(function(h){return Array.from(new Uint8Array(h)).map(function(b){return b.toString(16).padStart(2,'0')}).join('')})}
@@ -285,20 +287,20 @@ var grid=el('main');app.appendChild(grid);
 var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){var f=e.target;f._ph.style.backgroundImage='url("'+f._src+'")';io.unobserve(f)}})},{rootMargin:'600px'});
 app.appendChild(el('footer',{text:'Galeria feita com NORVA PRO'}));
 var figs=D.photos.map(function(p,i){
-  var h=el('button',{class:'heart','aria-label':'Favoritar '+p[2],title:'Marcar como favorita',onclick:function(e){e.stopPropagation();toggle(p[0])}},[document.createTextNode('♡')]);
+  var h=el('button',{class:'heart','aria-label':'Favoritar '+p[2],title:'Marcar como favorita',onclick:function(e){e.stopPropagation();toggle(p[0])}},[ic('heart')]);
   var ph=el('div',{class:'ph',role:'img','aria-label':p[2]});var f=el('figure',{onclick:function(){openLb(i)}},[ph,h]);f._h=h;f._id=p[0];f._ph=ph;f._src=p[1];grid.appendChild(f);io.observe(f);return f});
 function nfav(){return Object.keys(st.fav).filter(function(k){return st.fav[k]}).length}
 function toggle(id){if(!st.fav[id]&&D.max&&nfav()>=D.max){alert('Você pode escolher até '+D.max+' fotos. Desmarque alguma para trocar.');return}st.fav[id]=!st.fav[id];save();render()}
-function render(){figs.forEach(function(f){var on=!!st.fav[f._id];f._h.classList.toggle('on',on);f._h.textContent=on?'♥':'♡';f.classList.toggle('noted',!!st.notes[f._id]);f.style.display=only&&!on?'none':''});
+function render(){figs.forEach(function(f){var on=!!st.fav[f._id];f._h.classList.toggle('on',on);f.classList.toggle('noted',!!st.notes[f._id]);f.style.display=only&&!on?'none':''});
   count.textContent=nfav()+(D.max?' de '+D.max:'')+' favoritas · '+D.photos.length+' fotos';if(cur>=0)lbSync()}
-var lbImg=el('div',{class:'img',role:'img'});var lbHeart=el('button',{title:'Marcar como favorita',onclick:function(){toggle(D.photos[cur][0])}});
+var lbImg=el('div',{class:'img',role:'img'});var lbHT=document.createTextNode('');var lbHeart=el('button',{title:'Marcar como favorita',onclick:function(){toggle(D.photos[cur][0])}},[ic('heart'),lbHT]);
 var note=el('textarea',{placeholder:'Comentário para o fotógrafo (ex.: clarear, recortar, preto e branco)','aria-label':'Comentário para o fotógrafo',oninput:function(){var id=D.photos[cur][0];if(note.value.trim())st.notes[id]=note.value;else delete st.notes[id];save()}});
 var dl=el('a',{class:'muted',download:'',title:'Baixar esta foto'},[document.createTextNode('Baixar')]);
 var lb=el('div',{class:'lb',role:'dialog','aria-label':'Foto ampliada'},[lbImg,
-  el('button',{class:'nav prev','aria-label':'Foto anterior',onclick:function(){go(-1)}},[document.createTextNode('‹')]),el('button',{class:'nav next','aria-label':'Próxima foto',onclick:function(){go(1)}},[document.createTextNode('›')]),
+  el('button',{class:'nav prev','aria-label':'Foto anterior',onclick:function(){go(-1)}},[ic('left')]),el('button',{class:'nav next','aria-label':'Próxima foto',onclick:function(){go(1)}},[ic('right')]),
   el('div',{class:'tools'},[lbHeart,note].concat(D.download?[dl]:[]).concat([el('button',{title:'Fechar (Esc)',onclick:closeLb},[document.createTextNode('Fechar')])]))]);
 app.appendChild(lb);
-function lbSync(){var p=D.photos[cur];lbImg.style.backgroundImage='url("'+p[1]+'")';lbImg.setAttribute('aria-label',p[2]);dl.setAttribute('download',p[2]);var on=!!st.fav[p[0]];lbHeart.textContent=on?'♥ Favorita':'♡ Favoritar';lbHeart.classList.toggle('on',on);if(document.activeElement!==note)note.value=st.notes[p[0]]||'';dl.href=p[1]}
+function lbSync(){var p=D.photos[cur];lbImg.style.backgroundImage='url("'+p[1]+'")';lbImg.setAttribute('aria-label',p[2]);dl.setAttribute('download',p[2]);var on=!!st.fav[p[0]];lbHT.textContent=on?' Favorita':' Favoritar';lbHeart.classList.toggle('on',on);if(document.activeElement!==note)note.value=st.notes[p[0]]||'';dl.href=p[1]}
 function openLb(i){cur=i;lb.classList.add('open');lbSync()}function closeLb(){cur=-1;lb.classList.remove('open')}
 function go(d){var n=D.photos.length;for(var k=1;k<=n;k++){var j=(cur+d*k+n)%n;if(!only||st.fav[D.photos[j][0]]){cur=j;break}}lbSync()}
 document.addEventListener('keydown',function(e){if(cur<0||e.target===note)return;if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape')closeLb();else if(e.key===' '||e.key==='f'){e.preventDefault();toggle(D.photos[cur][0])}});

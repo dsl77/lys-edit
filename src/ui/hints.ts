@@ -12,6 +12,11 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "edição automática": "Corrige luz e cor de cada foto do lote e aplica por cima o estilo que o sistema aprendeu das suas edições.",
+  "aplicar preset": "Aplica os ajustes de um preset salvo em todas as fotos do lote.",
+  "exportar arquivos": "Gera os arquivos finais (JPEG, PNG ou WebP) das fotos do lote, numa pasta ou em ZIP.",
+  "galeria do cliente": "Cria uma página com as fotos do lote para o cliente escolher as favoritas.",
+  "mínimo de estrelas": "Número mínimo de estrelas para a foto entrar no lote.",
   "prova de impressão": "Simula na tela como a foto sai impressa no papel escolhido: branco do papel, preto da tinta e cores que o papel não alcança. É uma aproximação, sem o perfil ICC do laboratório; não altera a foto nem a exportação.",
   "papel da prova": "Tipo de papel ou impressão que a prova simula.",
   "fora do papel": "Pinta de cinza as cores que esse papel não consegue reproduzir. Reduza a saturação delas para a impressão sair fiel.",

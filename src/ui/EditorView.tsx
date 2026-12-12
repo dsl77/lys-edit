@@ -1,4 +1,4 @@
-import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer } from 'lucide-react'
+import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -398,7 +398,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
                 {p.name}
               </button>
               <button className="btn small" aria-label={`Excluir preset ${p.name}`} onClick={() => setPresets(presets.filter((x) => x.id !== p.id))}>
-                ✕
+                <X size={13} />
               </button>
             </div>
           ))}

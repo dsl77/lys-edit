@@ -1,4 +1,4 @@
-import { Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, X } from 'lucide-react'
+import { Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, Star, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
@@ -65,7 +65,11 @@ function Cell({ asset, active, selected, missing, onClick, onOpen }: { asset: As
         ))}
       </div>
       <div className="meta">
-        <span className={`stars ${asset.rating ? '' : 'none'}`}>{asset.rating ? '★'.repeat(asset.rating) : '★★★★★'}</span>
+        <span className={`stars ${asset.rating ? '' : 'none'}`} aria-label={`${asset.rating} estrelas`}>
+          {Array.from({ length: asset.rating || 5 }, (_, i) => (
+            <Star key={i} size={10} fill="currentColor" strokeWidth={0} />
+          ))}
+        </span>
         <span className={`flagdot ${asset.flag === 'pick' ? 'flag-pick' : asset.flag === 'reject' ? 'flag-reject' : 'quiet'}`}>
           {asset.flag === 'pick' ? (
             <>
@@ -420,7 +424,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
             <div className="row" role="group" aria-label="Estrelas">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button key={n} className="btn small" aria-label={`${n} estrelas`} aria-pressed={active.rating >= n} onClick={() => update(active.id, (a) => ({ ...a, rating: a.rating === n ? 0 : n }))} style={{ color: active.rating >= n ? 'var(--accent)' : undefined }}>
-                  ★
+                  <Star size={14} fill={active.rating >= n ? 'currentColor' : 'none'} />
                 </button>
               ))}
             </div>
