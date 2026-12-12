@@ -67,6 +67,6 @@ O núcleo (`src/core`) não depende de React, para poder ser trocado pelo núcle
 
 ## Próximas etapas
 
-3. IA local, parte 3: reconhecimento de pessoas para separar fotos por convidado.
-4. Tethering Canon e Sony.
-5. Galeria hospedada pelo NORVA Pro, com link curto e seleção que volta sozinha (exige servidor e conta); hoje a galeria é um arquivo que você publica onde quiser.
+1. IA local, parte 3: reconhecimento de pessoas para separar fotos por convidado.
+2. Tethering Canon e Sony.
+3. Galeria hospedada pelo NORVA Pro, com link curto e seleção que volta sozinha (exige servidor e conta); hoje a galeria é um arquivo que você publica onde quiser.
