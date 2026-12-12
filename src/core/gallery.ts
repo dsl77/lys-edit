@@ -5,7 +5,7 @@ import type { AssetMeta } from './types'
  * Galeria para o cliente, sem servidor: uma pasta (ou ZIP) com as fotos e um index.html que
  * abre em qualquer navegador, inclusive no celular, e pode ser hospedada em qualquer lugar.
  * O cliente marca as favoritas e deixa comentários; ao terminar, gera um código de seleção que
- * o fotógrafo cola no NORVA PRO para marcar as fotos. Nada é enviado para servidor nenhum.
+ * o fotógrafo cola no NORVA Pro para marcar as fotos. Nada é enviado para servidor nenhum.
  */
 export interface GalleryOptions {
   title: string
@@ -80,7 +80,7 @@ export function encodeSelection(sel: Selection): string {
 
 /** Lê o código que o cliente enviou (aceita o texto da mensagem inteira, com o código no meio). */
 export function decodeSelection(text: string): Selection | undefined {
-  const m = text.match(/(?:NORVA|NORVA PRO)-SELECAO:([A-Za-z0-9+/=]+)/)
+  const m = text.match(/(?:NORVA|NORVA Pro)-SELECAO:([A-Za-z0-9+/=]+)/)
   if (!m) return undefined
   try {
     const v = JSON.parse(b64decode(m[1]))
@@ -126,7 +126,7 @@ const GALLERY_TEXT: Record<'es' | 'en', Record<string, string>> = {
     "Fechar": "Cerrar",
     "Foto ampliada": "Foto ampliada",
     "Foto anterior": "Foto anterior",
-    "Galeria feita com NORVA PRO": "Galería hecha con NORVA PRO",
+    "Galeria feita com NORVA Pro": "Galería hecha con NORVA Pro",
     "Gera a sua seleção para enviar ao fotógrafo": "Genera tu selección para enviar al fotógrafo",
     "Marcar como favorita": "Marcar como favorita",
     "Minha seleção da galeria \"": "Mi selección de la galería \"",
@@ -170,7 +170,7 @@ const GALLERY_TEXT: Record<'es' | 'en', Record<string, string>> = {
     "Fechar": "Close",
     "Foto ampliada": "Enlarged photo",
     "Foto anterior": "Previous photo",
-    "Galeria feita com NORVA PRO": "Gallery made with NORVA PRO",
+    "Galeria feita com NORVA Pro": "Gallery made with NORVA Pro",
     "Gera a sua seleção para enviar ao fotógrafo": "Creates your selection to send to the photographer",
     "Marcar como favorita": "Mark as favorite",
     "Minha seleção da galeria \"": "My selection from the gallery \"",
@@ -224,29 +224,29 @@ export async function galleryHtml(id: string, opt: GalleryOptions, photos: Galle
 <meta name="robots" content="noindex">
 <title>\u0000T</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;background:#101317;color:#eef1f4;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;background:#0b1012;color:#f7f5ef;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{padding:48px 20px 24px;text-align:center}h1{font-weight:600;font-size:clamp(26px,5vw,44px);margin:0 0 6px;letter-spacing:-.01em}
-.studio{color:#9aa6b2;letter-spacing:.18em;text-transform:uppercase;font-size:12px}.msg{max-width:560px;margin:14px auto 0;color:#c2cad3}
-.bar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 14px;background:rgba(16,19,23,.86);backdrop-filter:blur(12px);border-bottom:1px solid #222a33}
-button{font:inherit;color:inherit;cursor:pointer;border-radius:999px;border:1px solid #2c3640;background:#182029;padding:8px 16px;min-height:40px}
-button.on{background:#f2c9c4;color:#2a1615;border-color:transparent}button.primary{background:#8fd8f7;color:#08222e;border-color:transparent;font-weight:600}
-.count{color:#9aa6b2}
+.studio{color:#a3b1ae;letter-spacing:.18em;text-transform:uppercase;font-size:12px}.msg{max-width:560px;margin:14px auto 0;color:#d9e0de}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 14px;background:rgba(11,16,18,.88);backdrop-filter:blur(12px);border-bottom:1px solid #1c3035}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:999px;border:1px solid #244047;background:#15282c;padding:8px 16px;min-height:40px}
+button.on{background:#a8f0d0;color:#12353b;border-color:transparent}button.primary{background:#a8f0d0;color:#0d2a2f;border-color:transparent;font-weight:600}
+.count{color:#a3b1ae}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46vw,260px),1fr));gap:8px;padding:12px;max-width:1500px;margin:0 auto}
-figure{margin:0;position:relative;aspect-ratio:3/2;background:#1a2129;border-radius:6px;overflow:hidden;cursor:zoom-in}
+figure{margin:0;position:relative;aspect-ratio:3/2;background:#142124;border-radius:6px;overflow:hidden;cursor:zoom-in}
 figure .ph{position:absolute;inset:0;background:center/cover no-repeat;transition:transform .3s}figure:hover .ph{transform:scale(1.02)}
 .heart{position:absolute;right:8px;bottom:8px;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);border:0;font-size:20px;line-height:1}
-.heart.on{background:#f2c9c4;color:#b3261e}button svg{vertical-align:-4px}.on svg{fill:currentColor}.noted::after{content:"";background:rgba(0,0,0,.5) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z'/%3E%3C/svg%3E") center/14px no-repeat;position:absolute;left:10px;bottom:10px;font-size:14px;background:rgba(0,0,0,.5);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+.heart.on{background:#a8f0d0;color:#12353b}button svg{vertical-align:-4px}.on svg{fill:currentColor}.noted::after{content:"";background:rgba(0,0,0,.5) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z'/%3E%3C/svg%3E") center/14px no-repeat;position:absolute;left:10px;bottom:10px;font-size:14px;background:rgba(0,0,0,.5);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
 .lb{position:fixed;inset:0;z-index:10;background:rgba(6,8,10,.96);display:none;flex-direction:column}.lb.open{display:flex}
 .lb .img{flex:1;min-height:0;margin:8px;background:center/contain no-repeat}
 .lb .tools{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px}
-.lb textarea{width:min(560px,92vw);min-height:44px;background:#141a20;color:inherit;border:1px solid #2c3640;border-radius:12px;padding:10px;font:inherit}
+.lb textarea{width:min(560px,92vw);min-height:44px;background:#111719;color:inherit;border:1px solid #244047;border-radius:12px;padding:10px;font:inherit}
 .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;padding:0;border-radius:50%;background:rgba(0,0,0,.5)}.prev{left:10px}.next{right:10px}
-.gate{position:fixed;inset:0;display:grid;place-items:center;background:#101317;z-index:20}.gate form{display:flex;flex-direction:column;gap:12px;width:min(340px,88vw);text-align:center}
-.gate input{min-height:44px;border-radius:12px;border:1px solid #2c3640;background:#141a20;color:inherit;padding:0 12px;font:inherit}
+.gate{position:fixed;inset:0;display:grid;place-items:center;background:#0b1012;z-index:20}.gate form{display:flex;flex-direction:column;gap:12px;width:min(340px,88vw);text-align:center}
+.gate input{min-height:44px;border-radius:12px;border:1px solid #244047;background:#111719;color:inherit;padding:0 12px;font:inherit}
 .send{position:fixed;inset:0;z-index:30;background:rgba(6,8,10,.9);display:none;place-items:center}.send.open{display:grid}
-.card{background:#151b21;border:1px solid #27313b;border-radius:18px;padding:22px;width:min(560px,92vw);display:flex;flex-direction:column;gap:12px}
-.card code{display:block;word-break:break-all;background:#0d1115;border-radius:10px;padding:10px;font-size:12px;max-height:120px;overflow:auto;color:#9fd9f2}
-.row{display:flex;gap:8px;flex-wrap:wrap}.protect,.protect *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}.protect textarea{-webkit-user-select:text;user-select:text}.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:#1c242c;border:1px solid #2c3640;border-radius:999px;padding:10px 18px;z-index:40;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:1}@media print{body{display:none!important}}.muted{color:#9aa6b2;font-size:13px}footer{text-align:center;color:#6b7783;font-size:12px;padding:30px}
+.card{background:#132226;border:1px solid #21383d;border-radius:18px;padding:22px;width:min(560px,92vw);display:flex;flex-direction:column;gap:12px}
+.card code{display:block;word-break:break-all;background:#0a0f10;border-radius:10px;padding:10px;font-size:12px;max-height:120px;overflow:auto;color:#a8f0d0}
+.row{display:flex;gap:8px;flex-wrap:wrap}.protect,.protect *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}.protect textarea{-webkit-user-select:text;user-select:text}.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:#12353b;border:1px solid #244047;border-radius:999px;padding:10px 18px;z-index:40;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:1}@media print{body{display:none!important}}.muted{color:#a3b1ae;font-size:13px}footer{text-align:center;color:#7f8f8d;font-size:12px;padding:30px}
 </style>
 </head>
 <body>
@@ -285,7 +285,7 @@ app.appendChild(el('header',{},[el('div',{class:'studio',text:D.studio||''}),el(
 app.appendChild(el('div',{class:'bar'},[count,onlyBtn,sendBtn]));
 var grid=el('main');app.appendChild(grid);
 var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){var f=e.target;f._ph.style.backgroundImage='url("'+f._src+'")';io.unobserve(f)}})},{rootMargin:'600px'});
-app.appendChild(el('footer',{text:'Galeria feita com NORVA PRO'}));
+app.appendChild(el('footer',{text:'Galeria feita com NORVA Pro'}));
 var figs=D.photos.map(function(p,i){
   var h=el('button',{class:'heart','aria-label':'Favoritar '+p[2],title:'Marcar como favorita',onclick:function(e){e.stopPropagation();toggle(p[0])}},[ic('heart')]);
   var ph=el('div',{class:'ph',role:'img','aria-label':p[2]});var f=el('figure',{onclick:function(){openLb(i)}},[ph,h]);f._h=h;f._id=p[0];f._ph=ph;f._src=p[1];grid.appendChild(f);io.observe(f);return f});

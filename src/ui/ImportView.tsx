@@ -304,7 +304,7 @@ function IngestPanel({ api }: { api: CatalogApi }) {
         <FolderPlus size={14} /> Observar uma pasta
       </button>
       <div className="quiet">
-        Fotos que chegarem nessas pastas (do software da câmera, por exemplo) entram sozinhas. O NORVA PRO usa os avisos do próprio sistema: não fica varrendo o disco.
+        Fotos que chegarem nessas pastas (do software da câmera, por exemplo) entram sozinhas. O NORVA Pro usa os avisos do próprio sistema: não fica varrendo o disco.
       </div>
     </>
   )

@@ -1,22 +1,19 @@
-/** Marca do NORVA PRO: uma lente de vidro com um feixe de luz. */
+/**
+ * Marca do NORVA Pro: o N de duas barras em menta (Mint Signal) cortadas por uma faixa
+ * diagonal clara (Warm White). Os mesmos polígonos servem para o ícone do app e o favicon.
+ */
+export const MARK = {
+  left: '4.5,7.2 10,12.6 10,28.6 4.5,26.6',
+  right: '22,5.6 27.5,3.4 27.5,24.8 22,19.4',
+  band: '6.8,3.4 12.9,3.4 25.4,28.6 19.3,28.6',
+}
+
 export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <defs>
-        <linearGradient id="lys-g1" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#c4eefd" />
-          <stop offset="1" stopColor="#3f9fe0" />
-        </linearGradient>
-        <linearGradient id="lys-g2" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ffd2ad" />
-          <stop offset="1" stopColor="#ff9a62" />
-        </linearGradient>
-      </defs>
-      <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#lys-g1)" />
-      <circle cx="16" cy="16" r="8.5" fill="none" stroke="#062030" strokeWidth="2.2" />
-      <circle cx="16" cy="16" r="3.2" fill="#062030" />
-      <path d="M21.5 6.5 L25.5 2.5" stroke="url(#lys-g2)" strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M4 9 Q9 3.5 16 4" stroke="rgba(255,255,255,0.7)" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+      <polygon points={MARK.left} fill="#a8f0d0" />
+      <polygon points={MARK.right} fill="#a8f0d0" />
+      <polygon points={MARK.band} fill="#f7f5ef" />
     </svg>
   )
 }

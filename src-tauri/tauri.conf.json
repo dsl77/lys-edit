@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "NORVA PRO",
-  "version": "0.18.0",
+  "productName": "NORVA Pro",
+  "version": "0.19.0",
   "identifier": "app.lysedit.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "NORVA PRO",
+        "title": "NORVA Pro",
         "width": 1440,
         "height": 900,
         "minWidth": 1100,
