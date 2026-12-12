@@ -1,0 +1,14 @@
+[package]
+name = "norva-tether"
+version = "0.1.0"
+edition = "2024"
+description = "Tethering do NORVA Pro: protocolo PTP por USB para câmeras Canon EOS e Sony"
+license = "LGPL-2.1-or-later"
+
+[dependencies]
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+nusb = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61", features = ["Win32_Devices_PortableDevices", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Foundation", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Ole"] }

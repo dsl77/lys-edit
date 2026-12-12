@@ -1,10 +1,11 @@
 import { Tooltips } from './ui/Tooltip'
-import { CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal, Users } from 'lucide-react'
+import { Aperture, CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal, Users } from 'lucide-react'
 import { Logo } from './ui/Logo'
 import { LANGS, applyLang, initialLang, type Lang } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { findMissing, importFiles, loadAssets, loadPresets, mergeImported, saveAssets, savePresets } from './core/catalog'
-import { isDesktop, onWatchEvents, scanPaths, watchFolders } from './core/desktop'
+import { isDesktop, onCameraEvents, onWatchEvents, scanPaths, watchFolders } from './core/desktop'
+import { getCamera, loadCameraPrefs, setCamera, shootCamera, useCamera } from './core/tether'
 import { loadIngest, newInWatch, saveIngest, type IngestSettings } from './core/ingest'
 import type { AssetMeta, Preset } from './core/types'
 import { BatchView } from './ui/BatchView'
@@ -108,6 +109,46 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, watchKey])
+
+  // Desktop: câmera ligada por USB. Cada foto que chega já está gravada na pasta escolhida;
+  // entra no catálogo no lugar (sem nova cópia), uma de cada vez.
+  useEffect(() => {
+    if (!loaded || !isDesktop()) return
+    let off: (() => void) | undefined
+    let dead = false
+    let chain = Promise.resolve()
+    const take = async (path: string) => {
+      const entries = await scanPaths([path])
+      if (!entries.length) return
+      const next = await importFiles(entries.map((entry) => ({ entry })), assetsRef.current, () => {}, { ...ingestRef.current, copyTo: undefined, backupTo: undefined })
+      assetsRef.current = mergeImported(assetsRef.current, next)
+      setAssetsState((prev) => mergeImported(prev, next))
+      const added = next.find((a) => a.path === path)
+      if (added && loadCameraPrefs().openNew) {
+        setActiveId(added.id)
+        setSelection(new Set([added.id]))
+      }
+    }
+    onCameraEvents((ev) => {
+      if (ev.kind === 'conectada') {
+        setCamera({ status: 'conectada', model: ev.model, received: 0, error: undefined })
+        notify('Câmera conectada.')
+      } else if (ev.kind === 'foto') {
+        setCamera({ received: getCamera().received + 1, lastName: ev.name })
+        chain = chain.then(() => take(ev.path)).catch(() => {})
+      } else if (ev.kind === 'aviso') notify(ev.message)
+      else {
+        setCamera({ status: 'desligada', error: ev.error ?? undefined })
+        notify(ev.error ? 'A câmera desconectou.' : 'Câmera desconectada.')
+      }
+    }).then((f) => (dead ? f() : (off = f)))
+    return () => {
+      dead = true
+      off?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded])
+  const camera = useCamera()
 
   // Desktop: confere se as fotos ainda estão nas pastas.
   const pathKey = assets.map((a) => a.path ?? '').join('|')
@@ -215,6 +256,20 @@ export default function App() {
             </option>
           ))}
         </select>
+        {camera.status === 'conectada' && (
+          <button
+            className="btn small camera-chip"
+            aria-label="Disparar a câmera"
+            onClick={async () => {
+              const err = await shootCamera()
+              if (err) notify(err)
+            }}
+          >
+            <span className="live-dot" />
+            <Aperture size={14} />
+            {camera.received}
+          </button>
+        )}
         <div className="stat" title="Fotos no catálogo e escolhidas">
           <Images size={14} />
           <b>{assets.length}</b> fotos

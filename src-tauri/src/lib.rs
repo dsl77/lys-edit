@@ -190,6 +190,102 @@ fn watch_folders(app: AppHandle, state: State<'_, Watcher>, paths: Vec<String>) 
   Ok(n)
 }
 
+// ---- Tethering: câmera Canon/Sony ligada por USB ----
+
+#[derive(Default)]
+struct Camera(Mutex<Option<norva_tether::Tether>>);
+
+#[derive(Serialize)]
+struct CameraItem {
+  id: String,
+  name: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum CameraEvent {
+  Conectada { model: String, brand: String },
+  Foto { path: String, name: String },
+  Aviso { message: String },
+  Fim { error: Option<String> },
+}
+
+/// Câmeras PTP ligadas agora (só consulta quando o usuário abre ou atualiza a lista).
+#[tauri::command]
+async fn camera_list() -> Vec<CameraItem> {
+  tauri::async_runtime::spawn_blocking(norva_tether::list)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .map(|c| CameraItem { id: c.id, name: c.name })
+    .collect()
+}
+
+/// Nome livre na pasta: nunca sobrescreve uma foto que já está lá.
+fn free_name(dir: &Path, name: &str) -> PathBuf {
+  let clean: String = name.chars().map(|c| if c.is_alphanumeric() || "._- ".contains(c) { c } else { '_' }).collect();
+  let clean = clean.trim_start_matches(['.', ' ']).to_string();
+  let clean = if clean.trim().is_empty() { "FOTO.JPG".to_string() } else { clean };
+  let mut target = dir.join(&clean);
+  let stem = target.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+  let ext = target.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+  let mut n = 2;
+  while target.exists() {
+    target.set_file_name(format!("{stem}-{n}.{ext}"));
+    n += 1;
+  }
+  target
+}
+
+/// Conecta na câmera; cada foto feita é gravada em `dir` e avisada ao app.
+#[tauri::command]
+async fn camera_start(app: AppHandle, state: State<'_, Camera>, id: String, dir: String, pc_only: bool) -> Result<(), String> {
+  let folder = PathBuf::from(&dir);
+  std::fs::create_dir_all(&folder).map_err(|e| format!("não foi possível usar a pasta {}: {e}", folder.display()))?;
+  if let Some(old) = state.0.lock().map_err(|e| e.to_string())?.take() {
+    old.stop();
+  }
+  let id2 = id.clone();
+  let transport = tauri::async_runtime::spawn_blocking(move || norva_tether::open(&id2)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+  let tether = norva_tether::Tether::start(transport, norva_tether::Options { pc_only }, move |ev| {
+    let out = match ev {
+      norva_tether::Event::Connected { model, brand } => CameraEvent::Conectada { model, brand: format!("{brand:?}") },
+      norva_tether::Event::Photo { name, data } => {
+        let target = free_name(&folder, &name);
+        match std::fs::write(&target, &data) {
+          Ok(()) => CameraEvent::Foto { path: target.to_string_lossy().into_owned(), name },
+          Err(e) => CameraEvent::Aviso { message: format!("não foi possível gravar {name}: {e}") },
+        }
+      }
+      norva_tether::Event::Warning(message) => CameraEvent::Aviso { message },
+      norva_tether::Event::Ended(error) => CameraEvent::Fim { error },
+    };
+    let _ = app.emit("lys://camera", out);
+  });
+  *state.0.lock().map_err(|e| e.to_string())? = Some(tether);
+  Ok(())
+}
+
+#[tauri::command]
+fn camera_shoot(state: State<'_, Camera>) -> Result<(), String> {
+  match state.0.lock().map_err(|e| e.to_string())?.as_ref() {
+    Some(t) if t.is_running() => {
+      t.shoot();
+      Ok(())
+    }
+    _ => Err("nenhuma câmera conectada".into()),
+  }
+}
+
+#[tauri::command]
+async fn camera_stop(state: State<'_, Camera>) -> Result<(), String> {
+  let t = state.0.lock().map_err(|e| e.to_string())?.take();
+  if let Some(t) = t {
+    tauri::async_runtime::spawn_blocking(move || t.stop()).await.map_err(|e| e.to_string())?;
+  }
+  Ok(())
+}
+
 /// Grava um arquivo exportado numa pasta escolhida pelo usuário, sem sobrescrever originais.
 #[tauri::command]
 async fn write_export(req: Request<'_>) -> Result<String, String> {
@@ -282,7 +378,8 @@ pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
-    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders])
+    .manage(Camera::default())
+    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }
@@ -318,6 +415,17 @@ mod tests {
     assert_eq!(percent_decode("Ensaio%20S%C3%A3o%20Jo%C3%A3o.jpg"), "Ensaio São João.jpg");
     assert_eq!(percent_decode("sem-codigo.jpg"), "sem-codigo.jpg");
     assert_eq!(percent_decode("quebrado%2"), "quebrado%2");
+  }
+
+  #[test]
+  fn nome_livre_nao_sobrescreve() {
+    let dir = std::env::temp_dir().join(format!("norva-teste-nome-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("IMG_1.CR3"), b"a").unwrap();
+    assert_eq!(free_name(&dir, "IMG_1.CR3").file_name().unwrap(), "IMG_1-2.CR3");
+    assert_eq!(free_name(&dir, "../x/IMG?.JPG").file_name().unwrap(), "_x_IMG_.JPG");
+    assert_eq!(free_name(&dir, "..").file_name().unwrap(), "FOTO.JPG");
+    std::fs::remove_dir_all(&dir).unwrap();
   }
 
   #[test]

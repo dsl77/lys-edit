@@ -1,6 +1,6 @@
 [package]
 name = "lys-edit"
-version = "0.24.0"
+version = "0.25.0"
 description = "NORVA Pro — app desktop"
 edition = "2024"
 
@@ -19,6 +19,7 @@ sha2 = "0.10"
 notify-debouncer-mini = "0.8"
 serde = { version = "1", features = ["derive"] }
 lys-core = { path = "../core-rs" }
+norva-tether = { path = "../tether-rs" }
 
 [patch.crates-io]
 rawler = { path = "../core-rs/vendor/rawler" }

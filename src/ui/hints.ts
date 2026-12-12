@@ -12,6 +12,16 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "observar uma pasta": "Escolhe uma pasta para o NORVA Pro observar: toda foto nova que aparecer nela (vinda do software da câmera, por exemplo) entra sozinha no catálogo.",
+  "câmera": "Câmera ligada pelo cabo USB (Canon EOS ou Sony). Se ela não aparecer, confira se está ligada e clique em Procurar câmeras.",
+  "procurar câmeras": "Procura de novo as câmeras ligadas no USB.",
+  "escolher pasta da câmera": "Pasta onde cada foto da câmera é gravada assim que chega. Sem escolher, usa a pasta de trabalho da ingestão, na subpasta do ensaio.",
+  "só no computador": "A câmera não grava no cartão: a foto vai só para o computador. Deixe desmarcado para ter as duas cópias.",
+  "mostrar cada foto nova assim que chega": "Seleciona e mostra a última foto recebida na tela em que você estiver (Selecionar ou Editar).",
+  "conectar câmera": "Conecta na câmera escolhida. A partir daí, cada foto feita nela é gravada na pasta e entra sozinha no catálogo.",
+  "disparar": "Faz a câmera fotografar agora, como apertar o botão do obturador.",
+  "disparar a câmera": "Câmera conectada: clique para fotografar agora. O número é quantas fotos já chegaram nesta conexão.",
+  "desconectar": "Solta a câmera. As fotos já recebidas continuam no catálogo e na pasta.",
   "pessoas": "Separa as fotos por pessoa: reconhece quem aparece em cada foto, neste computador, para dar nomes e criar galerias por convidado.",
   "encontrar pessoas": "Analisa os rostos das fotos que ainda não passaram pela busca e agrupa por pessoa. Roda neste computador, em segundo plano; dá para parar e continuar depois.",
   "parar busca": "Interrompe a busca. O que já foi analisado fica guardado; clique em Encontrar pessoas para continuar de onde parou.",

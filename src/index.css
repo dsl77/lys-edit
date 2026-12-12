@@ -91,7 +91,7 @@ svg.lucide { flex: 0 0 auto; }
 .reduce-transparency { background: #101217; }
 
 .app { height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
-.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 8px 12px 8px 14px; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 12px 8px 14px; }
 .brand { display: flex; align-items: center; padding: 0 6px 0 4px; }
 .brand .logo { display: block; filter: drop-shadow(0 4px 14px rgba(168, 240, 208, 0.14)); }
 .tabs { display: flex; gap: 2px; flex-wrap: wrap; padding: 4px; border-radius: 12px; background: rgba(0,0,0,0.22); border: 1px solid var(--line); }
@@ -427,3 +427,10 @@ input[type=range]:disabled { cursor: default; }
 .face-tile:hover .face-x, .face-x:focus-visible { opacity: 1; }
 .people-empty strong { color: var(--text); font-size: 15px; }
 .people-empty span { max-width: 380px; }
+
+/* Câmera conectada (tethering) */
+.camera-live { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; border: 1px solid rgba(168,240,208,0.3); background: linear-gradient(160deg, rgba(168,240,208,0.12), rgba(168,240,208,0.02)); }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(168,240,208,0.18); }
+.camera-chip { border-color: rgba(168,240,208,0.45); color: var(--accent); font-variant-numeric: tabular-nums; }
+.warn-text { color: var(--warn); }
+@media (min-width: 1280px) { .topbar { flex-wrap: nowrap; } }

@@ -1,8 +1,9 @@
-import { Aperture, ArrowRight, FolderOpen, FolderPlus, HardDriveDownload, ImagePlus, Library, Radar, ShieldCheck, Trash2, X } from 'lucide-react'
+import { Aperture, ArrowRight, Camera, FolderOpen, FolderPlus, HardDriveDownload, ImagePlus, Library, Loader2, Plug, Radar, RefreshCw, ShieldCheck, Trash2, Unplug, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { clearCatalog, importFiles, mergeImported, SUPPORTED_TYPES, type ImportItem, type ImportProgress } from '../core/catalog'
-import { isDesktop, onDropPaths, pickFolder, pickFolders, pickPhotos, scanPaths } from '../core/desktop'
+import { cameraList, isDesktop, onDropPaths, pickFolder, pickFolders, pickPhotos, scanPaths, type CameraItem } from '../core/desktop'
+import { connectCamera, disconnectCamera, loadCameraPrefs, saveCameraPrefs, shootCamera, useCamera, type CameraPrefs } from '../core/tether'
 import { subfolderFor } from '../core/ingest'
 import { RAW_EXTENSIONS } from '../core/raw'
 import { forgetThumbs } from './useThumb'
@@ -207,6 +208,7 @@ export function ImportView({ api }: { api: CatalogApi }) {
             </div>
           </>
         )}
+        {desktop && <CameraPanel api={api} />}
         {desktop && <IngestPanel api={api} />}
         <div className="spacer" />
         <button className="btn warn" disabled={!api.assets.length || busy} onClick={clearAll}>
@@ -306,6 +308,115 @@ function IngestPanel({ api }: { api: CatalogApi }) {
       <div className="quiet">
         Fotos que chegarem nessas pastas (do software da câmera, por exemplo) entram sozinhas. O NORVA Pro usa os avisos do próprio sistema: não fica varrendo o disco.
       </div>
+    </>
+  )
+}
+
+/** Desktop: câmera Canon ou Sony ligada por USB; cada foto feita entra sozinha no catálogo. */
+function CameraPanel({ api }: { api: CatalogApi }) {
+  const cam = useCamera()
+  const [prefs, setPrefsState] = useState<CameraPrefs>(loadCameraPrefs)
+  const [list, setList] = useState<CameraItem[]>()
+  const [looking, setLooking] = useState(false)
+  const setPrefs = (p: CameraPrefs) => {
+    setPrefsState(p)
+    saveCameraPrefs(p)
+  }
+  const look = async () => {
+    setLooking(true)
+    const l = await cameraList().catch(() => [] as CameraItem[])
+    setList(l)
+    setLooking(false)
+    if (l.length && !l.some((c) => c.id === prefs.id)) setPrefs({ ...prefs, id: l[0].id })
+  }
+  useEffect(() => {
+    if (cam.status === 'desligada') void look()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // Pasta sugerida: a pasta de trabalho da ingestão, na subpasta do ensaio de hoje.
+  const suggested = api.ingest.copyTo ? `${api.ingest.copyTo}/${subfolderFor(api.ingest.subfolder, Date.now(), api.ingest.shoot || 'Tethering')}`.replace(/\/$/, '') : undefined
+  const dir = prefs.dir ?? suggested
+  return (
+    <>
+      <div className="divider" />
+      <h3>
+        <Camera size={13} /> Câmera conectada
+      </h3>
+      {cam.status === 'conectada' ? (
+        <div className="camera-live">
+          <div className="row">
+            <span className="live-dot" />
+            <strong>{cam.model}</strong>
+          </div>
+          <div className="quiet">
+            {cam.received === 1 ? '1 foto recebida.' : `${cam.received} fotos recebidas.`} {cam.lastName && <span data-no-tr>{cam.lastName}</span>}
+          </div>
+          <div className="row">
+            <button
+              className="btn primary small"
+              onClick={async () => {
+                const err = await shootCamera()
+                if (err) api.notify(err)
+              }}
+            >
+              <Aperture size={14} /> Disparar
+            </button>
+            <button className="btn small" onClick={() => void disconnectCamera()}>
+              <Unplug size={14} /> Desconectar
+            </button>
+          </div>
+        </div>
+      ) : cam.status === 'conectando' ? (
+        <div className="row quiet">
+          <Loader2 size={14} className="spin" /> Conectando à câmera…
+        </div>
+      ) : (
+        <>
+          <div className="field">
+            <label htmlFor="camera-id">Câmera</label>
+            <div className="row">
+              <select id="camera-id" value={prefs.id ?? ''} onChange={(e) => setPrefs({ ...prefs, id: e.target.value })} style={{ flex: 1, minWidth: 0 }}>
+                {!list?.length && <option value="">{looking ? 'Procurando…' : 'Nenhuma câmera encontrada'}</option>}
+                {list?.map((c) => (
+                  <option key={c.id} value={c.id} data-no-tr>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <button className="btn small" aria-label="Procurar câmeras" onClick={() => void look()} disabled={looking}>
+                <RefreshCw size={13} className={looking ? 'spin' : ''} />
+              </button>
+            </div>
+          </div>
+          <div className="folder-row">
+            <span>Gravar em</span>
+            {dir ? <code title={dir}>{short(dir)}</code> : <span className="quiet">escolha uma pasta</span>}
+            <button
+              className="btn small"
+              aria-label="Escolher pasta da câmera"
+              onClick={async () => {
+                const d = await pickFolder('Pasta das fotos da câmera')
+                if (d) setPrefs({ ...prefs, dir: d })
+              }}
+            >
+              Escolher
+            </button>
+          </div>
+          <label className="row quiet">
+            <input type="checkbox" checked={prefs.pcOnly} onChange={(e) => setPrefs({ ...prefs, pcOnly: e.target.checked })} /> Só no computador (não gravar no cartão)
+          </label>
+          <label className="row quiet">
+            <input type="checkbox" checked={prefs.openNew} onChange={(e) => setPrefs({ ...prefs, openNew: e.target.checked })} /> Mostrar cada foto nova assim que chega
+          </label>
+          <button className="btn primary small" disabled={!prefs.id || !dir || !list?.some((c) => c.id === prefs.id)} onClick={() => prefs.id && dir && void connectCamera(prefs.id, dir, prefs.pcOnly)}>
+            <Plug size={14} /> Conectar câmera
+          </button>
+          {cam.error && <div className="hint warn-text" data-no-tr>{cam.error}</div>}
+          <div className="quiet">
+            Canon EOS e Sony pelo cabo USB. Na Sony, escolha no menu a conexão USB "Controle remoto do PC". Feche o EOS Utility e o Imaging Edge; no Mac, também os apps Fotos e Captura de Imagem.
+          </div>
+        </>
+      )}
     </>
   )
 }

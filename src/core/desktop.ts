@@ -106,3 +106,33 @@ export async function onWatchEvents(onPaths: (paths: string[]) => void, onRescan
     b()
   }
 }
+
+// ---- Tethering (câmera Canon/Sony por USB) ----
+
+export interface CameraItem {
+  id: string
+  name: string
+}
+
+export type CameraEvent =
+  | { kind: 'conectada'; model: string; brand: string }
+  | { kind: 'foto'; path: string; name: string }
+  | { kind: 'aviso'; message: string }
+  | { kind: 'fim'; error?: string | null }
+
+export async function cameraList(): Promise<CameraItem[]> {
+  return (await core()).invoke<CameraItem[]>('camera_list')
+}
+export async function cameraStart(id: string, dir: string, pcOnly: boolean): Promise<void> {
+  await (await core()).invoke('camera_start', { id, dir, pcOnly })
+}
+export async function cameraShoot(): Promise<void> {
+  await (await core()).invoke('camera_shoot')
+}
+export async function cameraStop(): Promise<void> {
+  await (await core()).invoke('camera_stop')
+}
+export async function onCameraEvents(cb: (e: CameraEvent) => void): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen<CameraEvent>('lys://camera', (e) => cb(e.payload))
+}

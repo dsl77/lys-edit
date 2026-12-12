@@ -18,6 +18,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: cargo test --manifest-path core-rs/Cargo.toml
+      - run: cargo test --manifest-path tether-rs/Cargo.toml
 
   instaladores:
     needs: testes
