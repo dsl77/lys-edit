@@ -160,6 +160,7 @@ uniform float u_hslLum[8];
 uniform vec3 u_splitShadow, u_splitHigh;
 uniform float u_splitShadowAmt, u_splitHighAmt, u_splitBalance;
 uniform int u_showMask;
+uniform int u_maskFocus; // ao ajustar uma máscara à mão: 1 pele, 2 olhos, 3 dentes, 4 pessoa
 uniform int u_clip;
 uniform int u_proof; // 0 desligado, 1 prova de impressão, 2 prova + aviso de cores fora do papel
 uniform vec3 u_paper;
@@ -522,7 +523,12 @@ void main() {
   float dist = length(dv * vec2(1.0, 1.0)) * 1.4142;
   p *= 1.0 + u_vignette * 0.7 * smoothstep(0.35, 1.05, dist);
 
-  if (u_showMask == 1) {
+  if (u_showMask == 1 && u_maskFocus > 0) {
+    // Só a máscara em ajuste, bem visível: o que está dentro fica colorido, o resto escurece.
+    float m = u_maskFocus == 1 ? max(mask, face.r * (1.0 - face.a)) : u_maskFocus == 2 ? face.g : u_maskFocus == 3 ? face.b : person;
+    vec3 tint = u_maskFocus == 1 ? vec3(1.0, 0.25, 0.35) : u_maskFocus == 2 ? vec3(0.2, 0.8, 1.0) : u_maskFocus == 3 ? vec3(1.0, 0.85, 0.2) : vec3(0.66, 0.94, 0.82);
+    p = mix(p * 0.35, mix(p, tint, 0.45), m);
+  } else if (u_showMask == 1) {
     p = mix(p, vec3(1.0, 0.25, 0.35), mask * 0.6);
     p = mix(p, vec3(0.2, 0.8, 1.0), face.g * 0.6);
     p = mix(p, vec3(1.0, 0.85, 0.2), face.b * 0.6);
@@ -574,6 +580,8 @@ void main() {
 
 export interface RenderOptions {
   showMask?: boolean
+  /** Ao ajustar uma máscara à mão, mostra só ela (1 pele, 2 olhos, 3 dentes, 4 pessoa). */
+  maskFocus?: number
   /** Mostra só a máscara dos ajustes locais. */
   showLocal?: boolean
   /** Pinta altas luzes estouradas (vermelho) e sombras empastadas (azul). */
@@ -1149,7 +1157,8 @@ export class Renderer {
     f('u_splitShadowAmt', a.splitShadowSat / 100)
     f('u_splitHighAmt', a.splitHighlightSat / 100)
     f('u_splitBalance', a.splitBalance / 100)
-    gl.uniform1i(this.u('u_showMask'), opts.showMask ? 1 : opts.showLocal ? 2 : 0)
+    gl.uniform1i(this.u('u_showMask'), opts.showMask || opts.maskFocus ? 1 : opts.showLocal ? 2 : 0)
+    gl.uniform1i(this.u('u_maskFocus'), opts.maskFocus ?? 0)
     gl.uniform1i(this.u('u_clip'), opts.clip ? 1 : 0)
     gl.uniform1i(this.u('u_proof'), opts.proof ? (opts.proof.warn ? 2 : 1) : 0)
     gl.activeTexture(gl.TEXTURE5)

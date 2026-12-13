@@ -27,7 +27,7 @@ export async function loadIntoRenderer(
         .catch(() => undefined)
       if (quick && isCurrent()) {
         r.setImage(quick, limit)
-        r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height))
+        r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height, asset.adjustments.maskEdits))
         r.setLocalMask(buildLocalMask(asset.adjustments.locals, r.width, r.height), asset.adjustments.locals?.length ?? 0)
         onQuick()
       }
@@ -38,7 +38,7 @@ export async function loadIntoRenderer(
     const d = await rawDevelop(src, Number.isFinite(limit) ? Math.min(r.maxTextureSize, limit * 2) : r.maxTextureSize, profile && new Uint8Array(profile.data))
     if (isCurrent()) {
       r.setImageHalf(d.data, d.width, d.height)
-      r.setFaceMask(buildFaceMask(asset.faces, d.width, d.height))
+      r.setFaceMask(buildFaceMask(asset.faces, d.width, d.height, asset.adjustments.maskEdits))
       r.setLocalMask(buildLocalMask(asset.adjustments.locals, d.width, d.height), asset.adjustments.locals?.length ?? 0)
       await loadExtras(r, asset, isCurrent)
     }
@@ -49,7 +49,7 @@ export async function loadIntoRenderer(
   const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' })
   if (isCurrent()) {
     r.setImage(bmp, limit)
-    r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height))
+    r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height, asset.adjustments.maskEdits))
     r.setLocalMask(buildLocalMask(asset.adjustments.locals, r.width, r.height), asset.adjustments.locals?.length ?? 0)
   }
   bmp.close()
@@ -75,10 +75,25 @@ export async function loadExtras(r: Renderer, asset: AssetMeta, isCurrent: () =>
     const thumb = await getThumbnail(asset.id)
     if (thumb) person = await personMask(asset.id, thumb)
   }
-  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height))
+  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height, adj.maskEdits))
   // Retoque por área: máscara e preenchimento (remover objeto, tatuagem) na resolução carregada.
   if (isCurrent()) r.setAreaMask(buildAreaMask(adj.areas, r.width, r.height))
   if (isCurrent() && adj.areas?.length) await updateFill(r, adj.areas, isCurrent).catch(() => false)
+}
+
+/**
+ * Refaz só as máscaras da IA com as correções manuais (sem recarregar a foto nem refazer o preenchimento).
+ * A pessoa recortada vem do cache do recorte, quando já foi feita.
+ */
+export async function refreshMasks(r: Renderer, asset: AssetMeta, withPerson: boolean, isCurrent: () => boolean = () => true) {
+  const adj = asset.adjustments
+  r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height, adj.maskEdits))
+  let person
+  if (withPerson) {
+    const thumb = await getThumbnail(asset.id)
+    if (thumb) person = await personMask(asset.id, thumb)
+  }
+  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height, adj.maskEdits))
 }
 
 /** Imagem de fundo da troca de fundo (só decodifica quando muda). */

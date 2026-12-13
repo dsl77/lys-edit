@@ -78,6 +78,7 @@ export function defaultAdjustments(): Adjustments {
     deblur: 0,
     restoreOld: 0,
     areas: [],
+    maskEdits: [],
   }
 }
 
@@ -109,6 +110,7 @@ export function cloneAdjustments(a: Adjustments): Adjustments {
     curveG: [...(a.curveG ?? [0, 0, 255, 255])],
     curveB: [...(a.curveB ?? [0, 0, 255, 255])],
     areas: (a.areas ?? []).map((x) => ({ ...x, strokes: x.strokes.map((st) => ({ ...st, pts: [...st.pts] })) })),
+    maskEdits: (a.maskEdits ?? []).map((x) => ({ ...x, strokes: x.strokes.map((st) => ({ ...st, pts: [...st.pts] })) })),
   }
 }
 
@@ -142,6 +144,7 @@ export const ADJUSTMENT_GROUPS = {
   manchas: ['spots'],
   retoqueIa: ['redEye', 'glassesGlare', 'deblur', 'restoreOld'],
   areas: ['areas'],
+  mascaras: ['maskEdits'],
   perfil: ['cameraProfile'],
   corte: ['cropX', 'cropY', 'cropW', 'cropH', 'angle', 'rot90', 'flipH', 'flipV', 'cropAspect'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
@@ -165,6 +168,7 @@ export const GROUP_LABELS: Record<AdjustmentGroup, string> = {
   manchas: 'Manchas',
   retoqueIa: 'Retoque IA',
   areas: 'Retoque por área',
+  mascaras: 'Máscaras ajustadas',
   perfil: 'Perfil de câmera',
   fundo: 'Troca de fundo',
 }

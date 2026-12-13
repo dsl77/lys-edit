@@ -194,10 +194,10 @@ svg.lucide { flex: 0 0 auto; }
 .stage .dock .btn:hover { background: rgba(255,255,255,0.1); }
 .stage .dock .btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 .stage .dock .sep { width: 1px; background: var(--line-2); margin: 4px 2px; }
-.strip { display: flex; gap: 8px; overflow-x: auto; padding: 10px 8px; flex: 1 1 auto; }
-.strip button { flex: 0 0 64px; height: 64px; padding: 0; border-radius: 10px; overflow: hidden; border: 2px solid transparent; background: #142124; cursor: pointer; opacity: 0.7; transition: opacity .15s, transform .15s; }
+.strip { display: flex; gap: 10px; overflow-x: auto; padding: 10px 8px; flex: 1 1 auto; align-items: center; }
+.strip button { flex: 0 0 auto; height: 116px; min-width: 78px; max-width: 176px; padding: 0; border-radius: 10px; overflow: hidden; border: 2px solid transparent; background: #142124; cursor: pointer; opacity: 0.7; transition: opacity .15s, transform .15s; }
 .strip button:hover { opacity: 1; }
-.strip button img { width: 100%; height: 100%; object-fit: cover; }
+.strip button img { height: 100%; width: auto; max-width: 176px; object-fit: cover; display: block; }
 .strip button.active { border-color: var(--accent); opacity: 1; box-shadow: 0 0 16px -2px var(--accent-glow); }
 .strip button.selected:not(.active) { border-color: rgba(168,240,208,0.5); opacity: 1; }
 
@@ -275,7 +275,7 @@ input[type=range]:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 
 /* Mosaico do lote */
-.mosaic { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.mosaic { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
 .mosaic div { aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #142124; border: 1px solid var(--line); }
 .mosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mosaic .more { display: grid; place-items: center; color: var(--muted); font-weight: 600; }
@@ -383,7 +383,7 @@ input[type=range]:disabled { cursor: default; }
 .scope-text .quiet { font-size: 11.5px; }
 .scope-n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.06); }
 .scope-opt[aria-checked='true'] .scope-n { color: var(--accent); }
-.mosaic.mini { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.mosaic.mini { grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .mosaic.mini div { border-radius: 7px; }
 .batch-main { gap: 16px; }
 .batch-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex: 0 0 auto; }
@@ -424,7 +424,7 @@ input[type=range]:disabled { cursor: default; }
 .person-top { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
 .person-top .face-crop { border-width: 3px; border-color: rgba(168,240,208,0.5); }
 .person-info { flex: 1; min-width: 260px; max-width: 620px; display: flex; flex-direction: column; gap: 12px; }
-.face-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.face-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
 .face-tile { position: relative; justify-self: center; }
 .face-tile .face-crop { border-radius: 14px; }
 .face-x { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(255,159,107,0.5); background: #1a2427; color: var(--warn); cursor: pointer; opacity: 0; transition: opacity .15s; }
@@ -480,6 +480,8 @@ input[type=range]:disabled { cursor: default; }
 /* Galeria de presets */
 .presets { display: flex; flex-direction: column; gap: 8px; }
 .preset-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.presets > .btn.wide { width: 100%; justify-content: center; }
+.presets.drop-on { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; background: var(--accent-soft); }
 .preset-tools .btn { justify-content: center; }
 .preset-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; border: 1px solid var(--line-2); background: rgba(17,23,25,.55); }
 .preset-form input, .preset-form select, .preset-search input { width: 100%; min-width: 0; }

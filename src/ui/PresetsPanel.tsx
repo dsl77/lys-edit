@@ -1,4 +1,4 @@
-import { Bookmark, ChevronRight, Download, Folder, FolderPlus, Search, Trash2, Upload, X, Save } from 'lucide-react'
+import { Bookmark, ChevronRight, Download, Folder, FolderInput, FolderPlus, Search, Trash2, Upload, X, Save } from 'lucide-react'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { useMemo, useRef, useState } from 'react'
 import { parsePresetFile, presetToXmp } from '../core/lrPreset'
@@ -46,6 +46,8 @@ export function PresetsPanel({
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState<string>()
   const fileInput = useRef<HTMLInputElement>(null)
+  const dirInput = useRef<HTMLInputElement>(null)
+  const [dropping, setDropping] = useState(false)
 
   const folders = useMemo(() => {
     const all = new Set<string>(extraFolders)
@@ -73,31 +75,49 @@ export function PresetsPanel({
     notify(`Preset "${name}" salvo.`)
   }
 
-  const importFiles = async (files: FileList | null) => {
-    if (!files?.length) return
+  // Importa vários presets de uma vez: arquivos soltos, ZIPs, pastas inteiras (com subpastas)
+  // ou arquivos arrastados para o painel. A subpasta de origem vira a pasta do preset.
+  const importFiles = async (files: FileList | File[] | null) => {
+    const list = Array.from(files ?? []).filter((f) => /\.(xmp|lrtemplate|zip)$/i.test(f.name))
+    if (!list.length) {
+      if (files?.length) notify('Nenhum preset reconhecido nesses arquivos (use .xmp, .lrtemplate ou .zip).')
+      return
+    }
     const found: Preset[] = []
     const failed: string[] = []
-    const take = (name: string, text: string) => {
+    const parentOf = (path: string) => {
+      const parts = path.split('/').filter(Boolean)
+      return parts.length > 1 ? parts[parts.length - 2] : undefined
+    }
+    const take = (name: string, text: string, folder?: string) => {
       try {
-        found.push({ id: crypto.randomUUID(), ...parsePresetFile(name, text) })
+        const p = { id: crypto.randomUUID(), ...parsePresetFile(name, text) }
+        found.push(folder ? { ...p, folder } : p)
       } catch {
         failed.push(name)
       }
     }
-    for (const f of Array.from(files)) {
+    for (const f of list) {
+      const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || ''
       if (f.name.toLowerCase().endsWith('.zip')) {
         // Pacotes de presets costumam vir em ZIP: lê os .xmp e .lrtemplate de dentro.
+        const pack = f.name.replace(/\.zip$/i, '')
         const entries = unzipSync(new Uint8Array(await f.arrayBuffer()), { filter: (e) => /\.(xmp|lrtemplate)$/i.test(e.name) && !e.name.startsWith('__MACOSX') })
-        for (const [name, data] of Object.entries(entries)) take(name.split('/').pop() ?? name, new TextDecoder().decode(data))
-      } else take(f.name, await f.text())
+        for (const [name, data] of Object.entries(entries)) take(name.split('/').pop() ?? name, new TextDecoder().decode(data), parentOf(name) ?? pack)
+      } else take(f.name, await f.text(), parentOf(rel))
     }
-    if (found.length) setPresets([...presets, ...found])
+    if (found.length) {
+      setPresets([...presets, ...found])
+      const fresh = [...new Set(found.map((p) => p.folder).filter((f): f is string => !!f && !folders.includes(f)))]
+      if (fresh.length) keepFolders([...extraFolders, ...fresh])
+    }
     notify(
       found.length
         ? `${found.length} ${found.length === 1 ? 'preset importado' : 'presets importados'}${failed.length ? `; ${failed.length} sem ajustes reconhecidos` : ''}.`
         : 'Nenhum preset reconhecido nesses arquivos (use .xmp, .lrtemplate ou .zip).',
     )
     if (fileInput.current) fileInput.current.value = ''
+    if (dirInput.current) dirInput.current.value = ''
   }
 
   const exportPresets = async (list: Preset[], zipName?: string) => {
@@ -135,7 +155,21 @@ export function PresetsPanel({
   const sel = presets.find((p) => p.id === selected)
 
   return (
-    <div className="presets">
+    <div
+      className={`presets${dropping ? ' drop-on' : ''}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        setDropping(true)
+      }}
+      onDragLeave={() => setDropping(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return
+        e.preventDefault()
+        setDropping(false)
+        void importFiles(e.dataTransfer.files)
+      }}
+    >
       <h3>
         <Bookmark size={13} /> Presets
       </h3>
@@ -153,7 +187,11 @@ export function PresetsPanel({
           <FolderPlus size={13} /> Pasta
         </button>
       </div>
+      <button className="btn small wide" aria-label="Importar pasta de presets" onClick={() => dirInput.current?.click()}>
+        <FolderInput size={13} /> Importar pasta inteira
+      </button>
       <input ref={fileInput} type="file" accept=".xmp,.lrtemplate,.zip" multiple hidden onChange={(e) => void importFiles(e.target.files)} />
+      <input ref={dirInput} type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={(e) => void importFiles(e.target.files)} />
       {saving && (
         <div className="preset-form">
           <input autoFocus aria-label="Nome do preset" placeholder="Nome do preset" value={saving.name} onChange={(e) => setSaving({ ...saving, name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} />
@@ -271,7 +309,7 @@ export function PresetsPanel({
             </div>
           )
         })}
-        {!presets.length && <span className="quiet">Nenhum preset ainda. Salve os ajustes desta foto ou importe presets do Lightroom (.xmp).</span>}
+        {!presets.length && <span className="quiet">Nenhum preset ainda. Salve os ajustes desta foto, importe presets do Lightroom (vários de uma vez, ZIP ou pasta inteira) ou arraste os arquivos para cá.</span>}
       </div>
     </div>
   )

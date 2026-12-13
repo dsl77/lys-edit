@@ -187,7 +187,8 @@ export function CullingView({ api }: { api: CatalogApi }) {
   const [view, setView] = useState<LibView>('grade')
   const loupe = view === 'lupa'
   const setLoupe = (f: (v: boolean) => boolean) => setView((v) => (f(v === 'lupa') ? 'lupa' : 'grade'))
-  const [thumbSize, setThumbSize] = useState(180)
+  const [thumbSize, setThumbSize] = useState(() => Number(localStorage.getItem('lys:grade-tamanho')) || 240)
+  useEffect(() => localStorage.setItem('lys:grade-tamanho', String(thumbSize)), [thumbSize])
   const [sortBy, setSortBy] = useState<SortBy>(() => (localStorage.getItem('lys:ordem') as SortBy) || 'captura')
   const [removing, setRemoving] = useState<AssetMeta[]>()
   const [undoFlags, setUndoFlags] = useState<Map<string, Flag>>()
@@ -649,7 +650,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
             <Trash2 size={14} /> Remover
           </button>
           {view === 'grade' && (
-            <input className="lib-size" type="range" min={120} max={320} value={thumbSize} onChange={(e) => setThumbSize(Number(e.target.value))} aria-label="Tamanho das miniaturas" />
+            <input className="lib-size" type="range" min={140} max={480} step={10} value={thumbSize} onChange={(e) => setThumbSize(Number(e.target.value))} aria-label="Tamanho das miniaturas" />
           )}
         </div>
       </main>

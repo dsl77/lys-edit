@@ -12,6 +12,15 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "ajustar máscara pele": "Liga o pincel para corrigir à mão a máscara de pele usada no retoque (suavizar pele). Só ela aparece colorida enquanto você pinta.",
+  "ajustar máscara olhos": "Liga o pincel para corrigir à mão a máscara dos olhos (brilho dos olhos, olhos vermelhos).",
+  "ajustar máscara dentes": "Liga o pincel para corrigir à mão a máscara dos dentes (clarear dentes).",
+  "ajustar máscara pessoa": "Liga o pincel para corrigir à mão o recorte da pessoa usado na troca e no desfoque de fundo.",
+  "somar à máscara": "Pinte para incluir a área na máscara: o efeito passa a valer ali. Atalho: X alterna entre somar e tirar.",
+  "tirar da máscara": "Pinte para excluir a área da máscara: o efeito deixa de valer ali. Atalho: X alterna entre somar e tirar.",
+  "desfazer última pincelada da máscara": "Desfaz só a última pincelada feita nesta máscara.",
+  "voltar à máscara da ia": "Apaga todas as correções manuais desta máscara e volta à máscara feita pela IA.",
+  "importar pasta de presets": "Escolha uma pasta: todos os presets dela e das subpastas (.xmp, .lrtemplate e .zip) entram de uma vez, e cada subpasta vira uma pasta de presets. Também dá para arrastar vários arquivos para o painel.",
   "remover objeto": "Pincel: pinte sobre um objeto, pessoa ou fio e ele some, preenchido com a textura em volta. Tudo roda no computador, sem enviar a foto.",
   "remover tatuagem": "Pincel: pinte sobre a tatuagem; a tinta some e a textura da pele (poros) é mantida.",
   "desamassar roupa": "Pincel: pinte sobre dobras e amassados da roupa; as sombras das dobras somem e o tecido continua com textura.",
@@ -22,6 +31,7 @@ export const HINTS: Record<string, string> = {
   "limpar este pincel": "Apaga todas as pinceladas deste pincel de área nesta foto.",
   "retoque ia": "Inclui as correções automáticas (olhos vermelhos, óculos, foto desfocada, restauração) ao copiar, sincronizar ou salvar preset.",
   "retoque por área": "Inclui as pinceladas de área ao copiar ou sincronizar. Vem desligado porque cada foto tem as suas.",
+  "máscaras ajustadas": "Inclui as correções manuais das máscaras ao copiar ou sincronizar. Vem desligado porque cada foto tem as suas.",
   "importar catálogo do lightroom": "Traz um catálogo do Lightroom Classic: as fotos continuam nas pastas e chegam com estrelas, escolhidas/rejeitadas e ajustes de revelação. Coleções viram projetos. O catálogo só é lido, nunca alterado.",
   "todas as fotos": "Mostra todas as fotos do catálogo, de todos os projetos e pastas.",
   "criar projeto": "Cria um projeto para um trabalho (ensaio, casamento, evento). As fotos selecionadas podem entrar nele já na criação.",
@@ -315,6 +325,7 @@ export const SLIDER_HINTS: Record<string, string> = {
   "reflexo nos óculos": "Diminui os reflexos claros nas lentes dos óculos, em volta dos olhos encontrados pela IA.",
   "corrigir foto desfocada": "Recupera nitidez de fotos levemente fora de foco ou tremidas, sem criar halos.",
   "restaurar foto antiga": "Para fotos antigas digitalizadas: tira poeira e riscos pequenos e corrige o amarelado ou desbotado.",
+  "tamanho do pincel de máscara": "Tamanho do pincel que soma ou tira da máscara.",
   "tamanho do pincel de área": "Tamanho do pincel de área sobre a foto.",
   "força do pincel de área": "Quanto do efeito deste pincel entra na área pintada.",
   "intensidade do retoque": "Quanto do retoque do tema entra: 100 é o tema completo, 50 é metade, 0 só o preset.",

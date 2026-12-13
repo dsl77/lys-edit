@@ -105,6 +105,16 @@ export interface Adjustments {
   restoreOld: number
   /** Retoque por área pintada: remover objeto, tatuagem, roupa, dissolver, recuperar. */
   areas: AreaFix[]
+  /** Correções manuais das máscaras da IA (pele, olhos, dentes, pessoa recortada do fundo). */
+  maskEdits: MaskEdit[]
+}
+
+export type MaskTarget = 'pele' | 'olhos' | 'dentes' | 'pessoa'
+
+/** Pinceladas que somam (erase = false) ou tiram (erase = true) de uma máscara da IA. */
+export interface MaskEdit {
+  target: MaskTarget
+  strokes: Stroke[]
 }
 
 export type AreaKind = 'remover' | 'tatuagem' | 'roupa' | 'dissolver' | 'recuperar'

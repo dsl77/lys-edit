@@ -1,10 +1,11 @@
-import { Activity, Bot, Crop, Eraser, Trash2, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Activity, Bot, Brush, Crop, Minus, Plus, Undo2, Eraser, Trash2, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CURVE_PRESETS, curveFn, curvePairs, type CurveKey } from '../core/curves'
 import { applyAspect, aspectOf, ASPECTS, constrainCrop, frameSize, maxCrop } from '../core/geometry'
 import { FILTER_THEMES } from '../core/filters'
-import type { Adjustments, AreaKind, Preset } from '../core/types'
+import type { Adjustments, AreaKind, MaskTarget, Preset } from '../core/types'
 import { AREA_KINDS } from '../core/areas'
+import { MASK_TARGETS } from '../core/faceMask'
 import { Slider } from './controls'
 
 type Change = (label: string, patch: Partial<Adjustments>) => void
@@ -459,6 +460,80 @@ export function AiRetouchSection({
           )}
           <div className="quiet">{filling ? 'Preenchendo a área com a textura em volta…' : 'Pinte sobre a foto. ESC desliga o pincel.'}</div>
         </>
+      )}
+    </details>
+  )
+}
+
+/**
+ * Ajuste manual das máscaras da IA: escolha a máscara (pele, olhos, dentes ou pessoa recortada
+ * do fundo) e pinte para somar ou tirar. Enquanto o pincel está ligado, só essa máscara aparece.
+ */
+export function MaskEditSection({
+  adj,
+  change,
+  tool,
+  setTool,
+  brush,
+  setBrush,
+}: {
+  adj: Adjustments
+  change: Change
+  tool?: MaskTarget
+  setTool: (k?: MaskTarget) => void
+  brush: { size: number; erase: boolean }
+  setBrush: (b: { size: number; erase: boolean }) => void
+}) {
+  const edits = adj.maskEdits ?? []
+  const cur = tool ? edits.find((m) => m.target === tool) : undefined
+  const info = MASK_TARGETS.find((m) => m.target === tool)
+  const box = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (tool && box.current) box.current.open = true
+  }, [tool])
+  return (
+    <details className="section" ref={box}>
+      <summary>
+        <h2>
+          <Brush size={16} /> Ajustar máscaras
+        </h2>
+      </summary>
+      <div className="area-tools" role="group" aria-label="Máscara para ajustar">
+        {MASK_TARGETS.map((m) => {
+          const n = edits.find((e) => e.target === m.target)?.strokes.length ?? 0
+          return (
+            <button key={m.target} className="chip" aria-label={`Ajustar máscara ${m.label}`} aria-pressed={tool === m.target} onClick={() => setTool(tool === m.target ? undefined : m.target)}>
+              {m.label}
+              {n > 0 && <span className="count">{n}</span>}
+            </button>
+          )
+        })}
+      </div>
+      {tool ? (
+        <>
+          <div className="seg" role="group" aria-label="Modo do pincel de máscara">
+            <button className="btn small" aria-pressed={!brush.erase} onClick={() => setBrush({ ...brush, erase: false })}>
+              <Plus size={14} /> Somar à máscara
+            </button>
+            <button className="btn small" aria-pressed={brush.erase} onClick={() => setBrush({ ...brush, erase: true })}>
+              <Minus size={14} /> Tirar da máscara
+            </button>
+          </div>
+          <Slider label="Tamanho do pincel de máscara" value={brush.size} min={2} max={100} onChange={(v) => setBrush({ ...brush, size: v })} />
+          {cur && cur.strokes.length > 0 && (
+            <div className="row">
+              <button className="btn small" aria-label="Desfazer última pincelada da máscara" onClick={() => change(`Máscara ${info?.label.toLowerCase()}: desfazer`, { maskEdits: edits.map((m) => (m.target === tool ? { ...m, strokes: m.strokes.slice(0, -1) } : m)) })}>
+                <Undo2 size={14} /> Última pincelada
+              </button>
+              <button className="btn small" aria-label="Voltar à máscara da IA" onClick={() => change(`Máscara ${info?.label.toLowerCase()}: da IA`, { maskEdits: edits.filter((m) => m.target !== tool) })}>
+                <Trash2 size={14} /> Voltar à da IA
+              </button>
+            </div>
+          )}
+          <div className="quiet">Só a máscara escolhida aparece colorida; o resto escurece. Pinte para somar ou tirar. X troca o modo, ESC desliga o pincel.</div>
+        </>
+      ) : (
+        <div className="quiet">Corrija à mão onde a IA errou: pele do retoque, olhos, dentes ou a pessoa recortada para a troca de fundo.</div>
       )}
     </details>
   )

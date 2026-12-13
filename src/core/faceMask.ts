@@ -1,4 +1,59 @@
 import type { FaceInfo } from './faceTypes'
+import type { MaskEdit, MaskTarget } from './types'
+
+export const MASK_TARGETS: { target: MaskTarget; label: string }[] = [
+  { target: 'pele', label: 'Pele' },
+  { target: 'olhos', label: 'Olhos' },
+  { target: 'dentes', label: 'Dentes' },
+  { target: 'pessoa', label: 'Pessoa (fundo)' },
+]
+
+const editsFor = (edits: MaskEdit[] | undefined, target: MaskTarget) => (edits ?? []).filter((e) => e.target === target).flatMap((e) => e.strokes)
+export const hasFaceEdits = (edits?: MaskEdit[]) => (edits ?? []).some((e) => e.target !== 'pessoa' && e.strokes.length)
+export const hasPersonEdits = (edits?: MaskEdit[]) => (edits ?? []).some((e) => e.target === 'pessoa' && e.strokes.length)
+
+/**
+ * Pinceladas manuais em ordem: somar pinta branco, tirar pinta preto. Devolve, por pixel,
+ * quanto o pincel cobre (a) e para onde puxa (v: 1 soma, 0 tira), com borda suave.
+ */
+function editLayer(strokes: import('./types').Stroke[], w: number, h: number) {
+  if (!strokes.length) return undefined
+  const sharp = new OffscreenCanvas(w, h)
+  const s = sharp.getContext('2d')!
+  s.lineCap = 'round'
+  s.lineJoin = 'round'
+  let maxSize = 0
+  for (const st of strokes) {
+    s.strokeStyle = st.erase ? '#000' : '#fff'
+    s.lineWidth = Math.max(1, st.size * w)
+    maxSize = Math.max(maxSize, st.size * w)
+    s.beginPath()
+    for (let i = 0; i < st.pts.length; i += 2) {
+      if (i === 0) s.moveTo(st.pts[i] * w, st.pts[i + 1] * h)
+      else s.lineTo(st.pts[i] * w, st.pts[i + 1] * h)
+    }
+    if (st.pts.length === 2) s.lineTo(st.pts[0] * w + 0.01, st.pts[1] * h)
+    s.stroke()
+  }
+  const c = new OffscreenCanvas(w, h)
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  const blur = maxSize * 0.12
+  if (blur > 0.5) ctx.filter = `blur(${blur.toFixed(1)}px)`
+  ctx.drawImage(sharp, 0, 0)
+  return ctx.getImageData(0, 0, w, h).data
+}
+
+/** Aplica as pinceladas manuais num canal da máscara (0..255). protect: canal que some onde a pele é somada e cresce onde é tirada. */
+function applyEdit(data: Uint8Array, ch: number, layer: Uint8ClampedArray | undefined, protect?: number) {
+  if (!layer) return
+  for (let i = 0; i < data.length; i += 4) {
+    const a = layer[i + 3] / 255
+    if (a <= 0) continue
+    const v = layer[i] / 255
+    data[i + ch] = Math.round(data[i + ch] * (1 - a) + 255 * v * a)
+    if (protect !== undefined) data[i + protect] = Math.round(data[i + protect] * (1 - a) + 255 * (1 - v) * a)
+  }
+}
 
 /**
  * Máscaras de retoque desenhadas a partir dos contornos do rosto, em RGBA de 8 bits:
@@ -13,11 +68,18 @@ export interface FaceMask {
 
 const MASK_SIDE = 1024
 
-export function buildFaceMask(faces: FaceInfo[] | undefined, imgW: number, imgH: number): FaceMask | undefined {
-  if (!faces?.length || !imgW || !imgH) return undefined
+export function buildFaceMask(faces: FaceInfo[] | undefined, imgW: number, imgH: number, edits?: MaskEdit[]): FaceMask | undefined {
+  if (!imgW || !imgH || (!faces?.length && !hasFaceEdits(edits))) return undefined
   const s = Math.min(1, MASK_SIDE / Math.max(imgW, imgH))
   const w = Math.max(1, Math.round(imgW * s))
   const h = Math.max(1, Math.round(imgH * s))
+  const finish = (data: Uint8Array) => {
+    applyEdit(data, 0, editLayer(editsFor(edits, 'pele'), w, h), 3)
+    applyEdit(data, 1, editLayer(editsFor(edits, 'olhos'), w, h))
+    applyEdit(data, 2, editLayer(editsFor(edits, 'dentes'), w, h))
+    return { data, width: w, height: h }
+  }
+  if (!faces?.length) return finish(new Uint8Array(w * h * 4))
 
   const layer = (draw: (ctx: OffscreenCanvasRenderingContext2D, face: FaceInfo, size: number) => void, featherFrac: number) => {
     const sharp = new OffscreenCanvas(w, h)
@@ -79,7 +141,7 @@ export function buildFaceMask(faces: FaceInfo[] | undefined, imgW: number, imgH:
     data[i + 2] = mouth[i + 3]
     data[i + 3] = features[i + 3]
   }
-  return { data, width: w, height: h }
+  return finish(data)
 }
 
 /**
@@ -91,8 +153,9 @@ export function buildExtraMask(
   person: { width: number; height: number; data: Uint8Array } | undefined,
   imgW: number,
   imgH: number,
+  edits?: MaskEdit[],
 ): FaceMask | undefined {
-  if (!faces?.length && !person) return undefined
+  if (!faces?.length && !person && !hasPersonEdits(edits)) return undefined
   const s = Math.min(1, MASK_SIDE / Math.max(imgW, imgH))
   const w = Math.max(1, Math.round(imgW * s))
   const h = Math.max(1, Math.round(imgH * s))
@@ -149,5 +212,6 @@ export function buildExtraMask(
     data[i + 1] = p ? p[i + 3] : 255
     data[i + 3] = 255
   }
+  applyEdit(data, 1, editLayer(editsFor(edits, 'pessoa'), w, h))
   return { data, width: w, height: h }
 }
