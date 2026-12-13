@@ -143,6 +143,13 @@ export async function openFolder(path: string): Promise<void> {
   await (await core()).invoke('open_folder', { path })
 }
 
+/** Perfil "Adobe Standard" desta câmera, se o Lightroom ou o Camera Raw estiverem instalados. */
+export async function findAdobeProfile(make: string, model: string): Promise<ArrayBuffer | undefined> {
+  const r = await (await core()).invoke<ArrayBuffer | Uint8Array>('find_adobe_profile', { make, model })
+  const buf = r instanceof Uint8Array ? r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength) : r
+  return buf && buf.byteLength > 0 ? (buf as ArrayBuffer) : undefined
+}
+
 /** Manda os arquivos para a Lixeira do sistema (recuperáveis). Devolve quantos foram. */
 export async function trashPhotos(paths: string[]): Promise<number> {
   return (await core()).invoke<number>('trash_photos', { paths })

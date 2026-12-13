@@ -151,10 +151,12 @@ export class ExportJob {
         const asset = assets[i]
         const t0 = performance.now()
         try {
-          await loadIntoRenderer(renderer, asset, settings.longEdge > 0 ? settings.longEdge : Infinity)
+          // Com corte, a original precisa ser maior para a foto final chegar ao lado pedido.
+          const cropK = Math.max(0.05, Math.max(asset.adjustments.cropW ?? 1, asset.adjustments.cropH ?? 1))
+          await loadIntoRenderer(renderer, asset, settings.longEdge > 0 ? Math.ceil(settings.longEdge / cropK) : Infinity)
           renderer.render(asset.adjustments)
-          const target = settings.longEdge > 0 ? Math.min(1, settings.longEdge / Math.max(renderer.width, renderer.height)) : 1
-          const final = new OffscreenCanvas(Math.round(renderer.width * target), Math.round(renderer.height * target))
+          const target = settings.longEdge > 0 ? Math.min(1, settings.longEdge / Math.max(renderer.outW, renderer.outH)) : 1
+          const final = new OffscreenCanvas(Math.round(renderer.outW * target), Math.round(renderer.outH * target))
           const ctx = final.getContext('2d', { colorSpace: renderer.p3 ? 'display-p3' : 'srgb' })!
           ctx.imageSmoothingQuality = 'high'
           ctx.drawImage(canvas, 0, 0, final.width, final.height)

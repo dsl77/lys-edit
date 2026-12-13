@@ -12,6 +12,26 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "cortar foto": "Liga a ferramenta de corte: a foto aparece inteira e você arrasta os cantos, as bordas ou o meio do retângulo. Atalho: R.",
+  "concluir corte": "Termina o corte e mostra a foto já cortada. Atalhos: Enter, R ou ESC.",
+  "proporção do corte": "Formato do corte: Original mantém o da foto, Livre deixa mudar à vontade, e os outros seguem tamanhos de impressão e telas.",
+  "girar à esquerda": "Gira a foto um quarto de volta para a esquerda (sentido anti-horário).",
+  "girar à direita": "Gira a foto um quarto de volta para a direita (sentido horário).",
+  "espelhar na horizontal": "Espelha a foto da esquerda para a direita, como num espelho.",
+  "espelhar na vertical": "Vira a foto de cabeça para baixo, espelhando de cima para baixo.",
+  "redefinir corte": "Desfaz o corte, a rotação, o endireitar e o espelhamento desta foto.",
+  "curva rgb": "Edita a curva geral, que mexe no brilho de todas as cores juntas.",
+  "curva vermelho": "Edita a curva só do canal vermelho: subir puxa para vermelho, descer puxa para ciano.",
+  "curva verde": "Edita a curva só do canal verde: subir puxa para verde, descer puxa para magenta.",
+  "curva azul": "Edita a curva só do canal azul: subir puxa para azul, descer puxa para amarelo.",
+  "curva pronta": "Aplica uma curva pronta no canal escolhido (contraste médio, forte ou preto fosco).",
+  "zerar curvas": "Volta todas as curvas (geral e de cada canal) para a reta original.",
+  "curvas e níveis": "Inclui curvas e níveis ao copiar, sincronizar ou salvar preset.",
+  "gradação de cor": "Inclui a gradação de cor (sombras, meios-tons, altas luzes e global) ao copiar, sincronizar ou salvar preset.",
+  "detalhe": "Inclui textura, clareza, desembaçar e redução de ruído ao copiar, sincronizar ou salvar preset.",
+  "correção de lente": "Inclui as correções de lente ao copiar, sincronizar ou salvar preset.",
+  "calibração": "Inclui a calibração de cores ao copiar, sincronizar ou salvar preset.",
+  "corte e rotação": "Inclui o corte e a rotação ao copiar ou sincronizar. Vem desligado porque cada foto costuma ter seu enquadramento.",
   "observar uma pasta": "Escolhe uma pasta para o NORVA Pro observar: toda foto nova que aparecer nela (vinda do software da câmera, por exemplo) entra sozinha no catálogo.",
   "câmera": "Câmera ligada pelo cabo USB (Canon EOS ou Sony). Se ela não aparecer, confira se está ligada e clique em Procurar câmeras.",
   "diminuir zoom": "Diminui o zoom da foto. Atalho: tecla menos (-). A rodinha do mouse também aproxima e afasta, em volta do cursor.",
@@ -262,6 +282,32 @@ export const HINTS: Record<string, string> = {
 
 /** Dicas dos controles deslizantes, pelo rótulo. */
 export const SLIDER_HINTS: Record<string, string> = {
+  "entrada preto": "Tudo que estiver abaixo deste ponto vira preto. Aumenta o contraste nas sombras.",
+  "entrada branco": "Tudo que estiver acima deste ponto vira branco. Aumenta o contraste nas luzes.",
+  "meio-tom": "Clareia (acima de 1) ou escurece (abaixo de 1) os tons médios sem mexer no preto e no branco.",
+  "saída preto": "Clareia o preto mais escuro da foto, deixando-o desbotado (efeito fosco).",
+  "saída branco": "Escurece o branco mais claro da foto, deixando as luzes mais suaves.",
+  "meios-tons matiz": "Cor aplicada nos tons médios (gradação de cor).",
+  "meios-tons intensidade": "Quanto da cor escolhida entra nos tons médios.",
+  "global matiz": "Cor aplicada na foto inteira, por igual (gradação de cor).",
+  "global intensidade": "Quanto da cor escolhida entra na foto inteira.",
+  "mesclagem": "Quanto as cores das sombras, meios-tons e luzes se misturam umas com as outras.",
+  "textura": "Realça (positivo) ou suaviza (negativo) detalhes médios, como poros e tecidos, sem mexer nas bordas grandes.",
+  "clareza": "Contraste local nos tons médios: positivo dá mais força e volume, negativo deixa a imagem mais suave e sonhadora.",
+  "desembaçar": "Tira a névoa e o véu claro (positivo) ou acrescenta névoa (negativo).",
+  "ruído luminância": "Suaviza o granulado de fotos com ISO alto, preservando as bordas. Confira em 100% (Z).",
+  "ruído cor": "Tira os pontinhos coloridos de fotos com ISO alto.",
+  "distorção": "Corrige a distorção da lente: positivo endireita o efeito barril (bordas estufadas), negativo o efeito almofada.",
+  "vinheta da lente": "Corrige o escurecimento dos cantos causado pela lente: positivo clareia os cantos.",
+  "aberração cromática": "Corrige as bordas coloridas (vermelhas, verdes ou roxas) perto dos cantos da foto.",
+  "sombras verde ou magenta": "Corrige uma dominante verde ou magenta só nas sombras (calibração da câmera).",
+  "primária vermelha matiz": "Desloca a cor vermelha da câmera para laranja ou para magenta. Afeta muito os tons de pele.",
+  "primária vermelha saturação": "Deixa os vermelhos da câmera mais fortes ou mais apagados.",
+  "primária verde matiz": "Desloca a cor verde da câmera para amarelo ou para ciano.",
+  "primária verde saturação": "Deixa os verdes da câmera mais fortes ou mais apagados.",
+  "primária azul matiz": "Desloca a cor azul da câmera para ciano ou para roxo.",
+  "primária azul saturação": "Deixa os azuis da câmera mais fortes ou mais apagados. Muito usado para cores mais ricas.",
+  "endireitar": "Gira a foto aos poucos para acertar o horizonte. O corte encolhe sozinho para não sobrar canto vazio.",
   "temperatura": "Esfria (azul) ou esquenta (amarelo) a foto.",
   "matiz": "Corrige dominante verde ou magenta.",
   "exposição": "Clareia ou escurece a foto inteira, em pontos de luz (EV).",
@@ -345,6 +391,8 @@ export function hintFor(el: Element): string | undefined {
   if (el.closest('.cell')) return 'Clique para selecionar, Ctrl+clique para várias. Enter abre no editor; P escolhe, X rejeita, 1 a 5 dá estrelas.'
   if (el.closest('.strip')) return 'Clique para abrir esta foto. Ctrl+clique seleciona várias para sincronizar ajustes.'
   if (el.closest('.list') && (() => { const a = el.closest('aside'); return a ? ptAttr(a, 'aria-label')?.startsWith('Histórico') : false })()) return 'Volta a foto para este passo do histórico.'
+  if (el.closest('.filter-grid')) return 'Passe o mouse para ver este filtro na foto; clique para aplicar. Ctrl+Z desfaz.'
+  if (closestLabel(el, 'Temas de filtros')) return 'Mostra os filtros deste tema.'
   if (el.closest('.locals-list')) return 'Seleciona este ajuste local para editar ou mover.'
   if (el.closest('.person-card')) return 'Abre esta pessoa para dar nome, conferir os rostos, corrigir enganos e criar a galeria dela.'
   if (el.closest('.style-card') && !HINTS[key]) return 'Usa este estilo na edição automática.'

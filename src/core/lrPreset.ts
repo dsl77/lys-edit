@@ -35,6 +35,25 @@ export function settingsToAdjustments(s: Record<string, string>): { adjustments:
     ['vibrance', ['Vibrance'], -100, 100],
     ['saturation', ['Saturation'], -100, 100],
     ['vignette', ['PostCropVignetteAmount'], -100, 100],
+    ['clarity', ['Clarity2012', 'Clarity'], -100, 100],
+    ['texture', ['Texture'], -100, 100],
+    ['dehaze', ['Dehaze'], -100, 100],
+    ['noiseLuma', ['LuminanceSmoothing'], 0, 100],
+    ['noiseColor', ['ColorNoiseReduction'], 0, 100],
+    ['gradeMidHue', ['ColorGradeMidtoneHue'], 0, 360],
+    ['gradeMidSat', ['ColorGradeMidtoneSat'], 0, 100],
+    ['gradeGlobalHue', ['ColorGradeGlobalHue'], 0, 360],
+    ['gradeGlobalSat', ['ColorGradeGlobalSat'], 0, 100],
+    ['gradeBlend', ['ColorGradeBlending'], 0, 100],
+    ['calShadowTint', ['ShadowTint'], -100, 100],
+    ['calRedHue', ['RedHue'], -100, 100],
+    ['calRedSat', ['RedSaturation'], -100, 100],
+    ['calGreenHue', ['GreenHue'], -100, 100],
+    ['calGreenSat', ['GreenSaturation'], -100, 100],
+    ['calBlueHue', ['BlueHue'], -100, 100],
+    ['calBlueSat', ['BlueSaturation'], -100, 100],
+    ['lensDistortion', ['LensManualDistortionAmount'], -100, 100],
+    ['lensVignette', ['VignetteAmount'], -100, 100],
   ]
   for (const [field, keys, lo, hi] of direct) {
     for (const k of keys) {
@@ -70,13 +89,34 @@ export function settingsToAdjustments(s: Record<string, string>): { adjustments:
   const ss = take('SplitToningShadowSaturation') ?? take('ColorGradeShadowSat')
   const hh = take('SplitToningHighlightHue') ?? take('ColorGradeHighlightHue')
   const hs = take('SplitToningHighlightSaturation') ?? take('ColorGradeHighlightSat')
-  const bal = take('SplitToningBalance') ?? take('ColorGradeBlending')
+  const bal = take('SplitToningBalance')
   if (sh !== undefined) out.splitShadowHue = clamp(sh, 0, 360)
   if (ss !== undefined) out.splitShadowSat = clamp(ss, 0, 100)
   if (hh !== undefined) out.splitHighlightHue = clamp(hh, 0, 360)
   if (hs !== undefined) out.splitHighlightSat = clamp(hs, 0, 100)
-  if (bal !== undefined && s.SplitToningBalance !== undefined) out.splitBalance = clamp(bal, -100, 100)
+  if (bal !== undefined) out.splitBalance = clamp(bal, -100, 100)
+  // Curvas de tom (pontos "x, y" de 0 a 255), geral e por canal.
+  for (const [field, key] of [
+    ['curve', 'ToneCurvePV2012'],
+    ['curveR', 'ToneCurvePV2012Red'],
+    ['curveG', 'ToneCurvePV2012Green'],
+    ['curveB', 'ToneCurvePV2012Blue'],
+  ] as const) {
+    const pts = parseCurve(s[key])
+    if (pts) {
+      used.push(key)
+      if (!(pts.length === 4 && pts[0] === 0 && pts[1] === 0 && pts[2] === 255 && pts[3] === 255)) out[field] = pts
+    }
+  }
   return { adjustments: out, used }
+}
+
+/** "0, 0; 64, 56; 255, 255" (ou só números) → [0, 0, 64, 56, 255, 255]. */
+export function parseCurve(v: string | undefined): number[] | undefined {
+  if (!v) return undefined
+  const n = (v.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
+  if (n.length < 4 || n.length % 2) return undefined
+  return n.map((x) => clamp(Math.round(x), 0, 255))
 }
 
 /** Lê um .xmp do Lightroom/Camera Raw. Devolve um preset (sem id) ou erro com o motivo. */
@@ -98,6 +138,11 @@ export function parseXmpPreset(text: string, fileName = 'Preset'): Omit<Preset, 
     // Campos como elementos: <crs:Exposure2012>+0.50</crs:Exposure2012>
     if (isCrs && el.children.length === 0 && el.textContent?.trim()) {
       s[tag] = el.textContent.trim()
+    }
+    // Listas (curvas): <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li>...
+    if (isCrs && tag.startsWith('ToneCurve') && el.children.length) {
+      const items = Array.from(el.getElementsByTagName('*')).filter((c) => local(c.tagName) === 'li')
+      s[tag] = items.map((c) => (c.textContent ?? '').trim()).join('; ')
     }
     if (isCrs && (tag === 'Name' || tag === 'Group')) {
       const li = el.getElementsByTagName('rdf:li')[0] ?? el.getElementsByTagNameNS('http://www.w3.org/1999/02/22-rdf-syntax-ns#', 'li')[0]
@@ -124,6 +169,7 @@ export function parseLrTemplate(text: string, fileName = 'Preset'): Omit<Preset,
   if (at < 0) throw new Error('arquivo .lrtemplate sem ajustes')
   const body = text.slice(at)
   const s: Record<string, string> = {}
+  for (const m of body.matchAll(/(ToneCurvePV2012(?:Red|Green|Blue)?)\s*=\s*\{([^}]*)\}/g)) s[m[1]] = m[2]
   for (const m of body.matchAll(/([A-Za-z][A-Za-z0-9]*)\s*=\s*(-?\d+(?:\.\d+)?|true|false|"(?:[^"\\]|\\.)*")/g)) {
     if (!(m[1] in s)) s[m[1]] = m[2].replace(/^"|"$/g, '')
   }
@@ -188,7 +234,43 @@ export function presetToXmp(p: Preset): string {
   put('splitHighlightHue', 'SplitToningHighlightHue', (v) => String(Math.round(v)))
   put('splitHighlightSat', 'SplitToningHighlightSaturation', (v) => String(Math.round(v)))
   put('splitBalance', 'SplitToningBalance', (v) => sign(Math.round(v)))
+  put('clarity', 'Clarity2012', (v) => sign(Math.round(v)))
+  put('texture', 'Texture', (v) => sign(Math.round(v)))
+  put('dehaze', 'Dehaze', (v) => sign(Math.round(v)))
+  put('noiseLuma', 'LuminanceSmoothing', (v) => String(Math.round(v)))
+  put('noiseColor', 'ColorNoiseReduction', (v) => String(Math.round(v)))
+  put('gradeMidHue', 'ColorGradeMidtoneHue', (v) => String(Math.round(v)))
+  put('gradeMidSat', 'ColorGradeMidtoneSat', (v) => String(Math.round(v)))
+  put('gradeGlobalHue', 'ColorGradeGlobalHue', (v) => String(Math.round(v)))
+  put('gradeGlobalSat', 'ColorGradeGlobalSat', (v) => String(Math.round(v)))
+  put('gradeBlend', 'ColorGradeBlending', (v) => String(Math.round(v)))
+  put('calShadowTint', 'ShadowTint', (v) => sign(Math.round(v)))
+  put('calRedHue', 'RedHue', (v) => sign(Math.round(v)))
+  put('calRedSat', 'RedSaturation', (v) => sign(Math.round(v)))
+  put('calGreenHue', 'GreenHue', (v) => sign(Math.round(v)))
+  put('calGreenSat', 'GreenSaturation', (v) => sign(Math.round(v)))
+  put('calBlueHue', 'BlueHue', (v) => sign(Math.round(v)))
+  put('calBlueSat', 'BlueSaturation', (v) => sign(Math.round(v)))
+  put('lensDistortion', 'LensManualDistortionAmount', (v) => sign(Math.round(v)))
+  put('lensVignette', 'VignetteAmount', (v) => sign(Math.round(v)))
   const attrs = crs.map(([k, v]) => `\n    crs:${k}="${v}"`).join('')
+  // Curvas vão como listas (rdf:Seq), do jeito que o Lightroom grava.
+  const curves = (
+    [
+      ['curve', 'ToneCurvePV2012'],
+      ['curveR', 'ToneCurvePV2012Red'],
+      ['curveG', 'ToneCurvePV2012Green'],
+      ['curveB', 'ToneCurvePV2012Blue'],
+    ] as const
+  )
+    .filter(([f]) => set[f])
+    .map(([f, lr]) => {
+      const pts = a[f]
+      const li: string[] = []
+      for (let i = 0; i + 1 < pts.length; i += 2) li.push(`     <rdf:li>${Math.round(pts[i])}, ${Math.round(pts[i + 1])}</rdf:li>`)
+      return `   <crs:${lr}>\n    <rdf:Seq>\n${li.join('\n')}\n    </rdf:Seq>\n   </crs:${lr}>\n`
+    })
+    .join('')
   const own = encodeURIComponent(JSON.stringify(p.adjustments))
   return `<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="NORVA Pro">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -211,7 +293,7 @@ export function presetToXmp(p: Preset): string {
      <rdf:li xml:lang="x-default">${esc(p.folder ?? 'NORVA Pro')}</rdf:li>
     </rdf:Alt>
    </crs:Group>
-  </rdf:Description>
+${curves}  </rdf:Description>
  </rdf:RDF>
 </x:xmpmeta>
 `

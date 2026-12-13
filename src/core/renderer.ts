@@ -3,12 +3,40 @@ import { hueToRgb } from './adjustments'
 import type { FaceMask } from './faceMask'
 import type { Spot } from './types'
 import type { Adjustments } from './types'
+import { buildToneLut, hasTone, toHalf } from './curves'
+import { frameSize } from './geometry'
+
+/** Matriz da calibração (primárias com matiz e saturação próprias), em coluna, preservando o branco. */
+export function calibrationMatrix(a: Partial<Adjustments>): number[] | undefined {
+  const sets: [number, number, number][] = [
+    [0, a.calRedHue ?? 0, a.calRedSat ?? 0],
+    [120, a.calGreenHue ?? 0, a.calGreenSat ?? 0],
+    [240, a.calBlueHue ?? 0, a.calBlueSat ?? 0],
+  ]
+  if (sets.every(([, h, s]) => !h && !s)) return undefined
+  const cols = sets.map(([base, h, s]) => {
+    const c = hueToRgb(base + (h / 100) * 30)
+    const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    const k = 1 + (s / 100) * 0.6
+    return c.map((v) => l + (v - l) * k)
+  })
+  // Linhas = canais de saída; cada linha soma 1 para o cinza continuar cinza.
+  const m = [0, 1, 2].map((row) => cols.map((col) => col[row]))
+  for (const row of m) {
+    const sum = row[0] + row[1] + row[2]
+    for (let i = 0; i < 3; i++) row[i] /= sum || 1
+  }
+  // WebGL lê a matriz por coluna.
+  const out: number[] = []
+  for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) out.push(m[row][col])
+  return out
+}
 
 const VERT = `#version 300 es
 in vec2 a_pos;
-out vec2 v_uv;
+out vec2 v_out;
 void main() {
-  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+  v_out = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
   gl_Position = vec4(a_pos, 0.0, 1.0);
 }`
 
@@ -68,8 +96,24 @@ void main() {
 // → tom (gama 2.2) → saturação/vibração → HSL por faixa → separação de tons → vinheta.
 const FRAG = `#version 300 es
 precision highp float;
-in vec2 v_uv;
+in vec2 v_out; // posição na foto final (já cortada)
 out vec4 o;
+vec2 v_uv; // posição na foto original, calculada pelo corte, rotação e lente
+uniform int u_geo;
+uniform vec4 u_crop;
+uniform float u_angle;
+uniform int u_rot;
+uniform vec2 u_flip;
+uniform vec2 u_srcSize;
+uniform float u_dist, u_ca, u_lensVig;
+uniform float u_clarity, u_texture, u_dehaze, u_nrLuma, u_nrColor;
+uniform sampler2D u_tone; // tabela de níveis e curvas (R, G, B)
+uniform int u_toneOn;
+uniform int u_calOn;
+uniform mat3 u_cal;
+uniform float u_shadowTint;
+uniform vec3 u_gradeMid, u_gradeGlobal;
+uniform float u_gradeMidAmt, u_gradeGlobalAmt, u_gradeBlend;
 uniform sampler2D u_img;
 uniform sampler2D u_face; // máscaras da IA de rostos: R pele, G olhos, B dentes, A detalhes
 uniform int u_hasFace;
@@ -145,8 +189,61 @@ vec3 hsl2rgb(vec3 h) {
 
 const float CENTERS[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 275.0, 315.0);
 
+// Da foto final para a original: desfaz o corte, o espelhamento, o endireitar, os quartos
+// de volta e a distorção da lente. Assim máscaras, manchas e ajustes locais continuam alinhados.
+vec2 geo(vec2 uv) {
+  if (u_geo == 0) return uv;
+  vec2 fs = (u_rot == 1 || u_rot == 3) ? u_srcSize.yx : u_srcSize;
+  vec2 p = (u_crop.xy + uv * u_crop.zw - 0.5) * fs;
+  p *= u_flip;
+  float c = cos(u_angle), s = sin(u_angle);
+  vec2 q = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
+  for (int i = 0; i < 3; i++) {
+    if (i >= u_rot) break;
+    q = vec2(q.y, -q.x);
+  }
+  vec2 n = q / u_srcSize + 0.5;
+  if (u_dist != 0.0) {
+    vec2 d = q / (0.5 * length(u_srcSize));
+    float r2 = dot(d, d);
+    n = 0.5 + (n - 0.5) * (1.0 - u_dist * r2) / max(1.0, 1.0 - u_dist);
+  }
+  return n;
+}
+
+// Desfoque leve em volta (5 amostras num nível reduzido), base do detalhe e da redução de ruído.
+vec3 blurAt(vec2 uv, float lod) {
+  vec2 r = u_texel * exp2(lod) * 0.75;
+  return (textureLod(u_img, uv, lod).rgb * 2.0 + textureLod(u_img, uv + vec2(r.x, r.y), lod).rgb + textureLod(u_img, uv + vec2(-r.x, r.y), lod).rgb
+        + textureLod(u_img, uv + vec2(r.x, -r.y), lod).rgb + textureLod(u_img, uv + vec2(-r.x, -r.y), lod).rgb) / 6.0;
+}
+
 void main() {
+  v_uv = geo(v_out);
+  if (v_uv.x < -0.002 || v_uv.y < -0.002 || v_uv.x > 1.002 || v_uv.y > 1.002) {
+    o = vec4(0.07, 0.09, 0.1, 1.0);
+    return;
+  }
   vec3 src = texture(u_img, v_uv).rgb;
+  // Aberração cromática lateral: vermelho e azul voltam a coincidir com o verde nas bordas.
+  if (u_ca != 0.0) {
+    src.r = texture(u_img, 0.5 + (v_uv - 0.5) * (1.0 + u_ca * 0.004)).r;
+    src.b = texture(u_img, 0.5 + (v_uv - 0.5) * (1.0 - u_ca * 0.004)).b;
+  }
+  // Redução de ruído: luminância preserva bordas; cor troca a cor fina pela média da região.
+  if ((u_nrLuma > 0.0 || u_nrColor > 0.0) && u_maxLod > 0.0) {
+    if (u_nrLuma > 0.0) {
+      vec3 b = blurAt(v_uv, min(u_maxLod, 0.6 + u_nrLuma * 1.2 + log2(u_scale) * 0.5));
+      float dl = luma(b) - luma(src);
+      float w = exp(-dl * dl / (0.0004 + 0.006 * u_nrLuma));
+      src += vec3(dl) * u_nrLuma * w;
+    }
+    if (u_nrColor > 0.0) {
+      vec3 b = blurAt(v_uv, min(u_maxLod, 1.5 + u_nrColor * 2.0 + log2(u_scale)));
+      float ls = luma(src);
+      src = vec3(ls) + mix(src - vec3(ls), b - vec3(luma(b)), u_nrColor);
+    }
+  }
   vec4 extra = u_hasExtra == 1 ? texture(u_extra, v_uv) : vec4(0.0, 1.0, 0.0, 1.0);
   float person = extra.g;
 
@@ -238,10 +335,44 @@ void main() {
     s += detail * eyeAmt * 2.0; // olhos mais definidos
   }
 
+  // Textura (detalhes médios) e clareza (contraste local nos meios-tons), pelos níveis reduzidos.
+  if ((u_texture != 0.0 || u_clarity != 0.0) && u_maxLod > 0.0) {
+    float Ls = luma(s);
+    if (u_texture != 0.0) {
+      vec3 b = blurAt(v_uv, min(u_maxLod, 1.2 + log2(u_scale)));
+      vec3 d = src - b;
+      s += u_texture > 0.0 ? d * u_texture * 1.2 * (1.0 - 0.5 * mask) : d * u_texture * 0.9;
+    }
+    if (u_clarity != 0.0) {
+      float lod = clamp(log2(max(u_srcSize.x, u_srcSize.y) / 60.0), 0.0, u_maxLod);
+      float d = Ls - luma(blurAt(v_uv, lod));
+      float mid = 1.0 - pow(abs(2.0 * Ls - 1.0), 2.0);
+      s += vec3(d * u_clarity * 0.9 * mid);
+    }
+  }
+
   vec3 lin = toLin(max(s, 0.0)); // sem teto: RAW em ponto flutuante guarda altas luzes acima de 1.0
   float temp = u_temp + dTemp, tint = u_tint + dTint;
   lin *= max(vec3(1.0 + temp * 0.25, 1.0 - tint * 0.2, 1.0 - temp * 0.25), 0.0);
+  if (u_calOn == 1) lin = max(u_cal * lin, 0.0);
   lin *= exp2(u_exposure + dExp);
+  // Vinheta da lente: clareia (ou escurece) os cantos medidos na foto original.
+  if (u_lensVig != 0.0) {
+    vec2 d = (v_uv - 0.5) * u_srcSize / (0.5 * length(u_srcSize));
+    float r2 = dot(d, d);
+    lin *= max(0.0, 1.0 + u_lensVig * (0.9 * r2 + 0.6 * r2 * r2));
+  }
+  // Desembaçar: tira o véu claro (névoa) estimado pela cor mais escura da região; negativo põe névoa.
+  if (u_dehaze != 0.0 && u_maxLod > 0.0) {
+    vec3 b = toLin(blurAt(v_uv, clamp(log2(max(u_srcSize.x, u_srcSize.y) / 40.0), 0.0, u_maxLod)));
+    float haze = clamp(min(b.r, min(b.g, b.b)) * exp2(u_exposure), 0.0, 1.0);
+    if (u_dehaze > 0.0) {
+      float t = max(0.25, 1.0 - u_dehaze * 0.85 * haze);
+      lin = max((lin - vec3(1.0 - t) * 0.9) / t, 0.0);
+    } else {
+      lin = mix(lin, vec3(0.75), -u_dehaze * 0.45);
+    }
+  }
 
   vec3 p = pow(max(lin, 0.0), vec3(1.0 / 2.2));
   float L = luma(p);
@@ -255,6 +386,16 @@ void main() {
   nL = mix(nL, sc, step(0.0, c));
   nL = mix(nL, 0.5 + (nL - 0.5) * (1.0 + c * 0.6), 1.0 - step(0.0, c));
   p *= max(nL, 0.0) / max(L, 1e-4);
+
+  // Níveis e curvas (tabela montada no JS), mantendo o que passa de 1.0.
+  if (u_toneOn == 1) {
+    vec3 cl = clamp(p, 0.0, 1.0);
+    vec3 over = p - cl;
+    float k = 1023.0 / 1024.0, h = 0.5 / 1024.0;
+    p = vec3(texture(u_tone, vec2(cl.r * k + h, 0.5)).r, texture(u_tone, vec2(cl.g * k + h, 0.5)).g, texture(u_tone, vec2(cl.b * k + h, 0.5)).b) + over;
+  }
+  // Calibração: matiz das sombras (verde ↔ magenta).
+  if (u_shadowTint != 0.0) p += vec3(1.0, -1.0, 1.0) * u_shadowTint * 0.05 * (1.0 - smoothstep(0.0, 0.45, luma(p)));
 
   vec3 hsl = rgb2hsl(clamp(p, 0.0, 1.0));
   float overflow = max(0.0, max(p.r, max(p.g, p.b)) - 1.0);
@@ -298,12 +439,16 @@ void main() {
 
   float L2 = luma(p);
   float pivot = 0.5 + u_splitBalance * 0.3;
-  float wS = 1.0 - smoothstep(0.0, pivot, L2);
-  float wH = smoothstep(pivot, 1.0, L2);
+  float bl = 0.5 + u_gradeBlend;
+  float wS = 1.0 - smoothstep(0.0, min(1.0, pivot * bl), L2);
+  float wH = smoothstep(max(0.0, 1.0 - (1.0 - pivot) * bl), 1.0, L2);
+  float wM = clamp(1.0 - abs(L2 - pivot) / max(0.15, 0.5 * bl), 0.0, 1.0);
   p += (u_splitShadow - 0.5) * u_splitShadowAmt * 0.35 * wS;
   p += (u_splitHigh - 0.5) * u_splitHighAmt * 0.35 * wH;
+  p += (u_gradeMid - 0.5) * u_gradeMidAmt * 0.3 * wM;
+  p += (u_gradeGlobal - 0.5) * u_gradeGlobalAmt * 0.22;
 
-  vec2 dv = v_uv - 0.5;
+  vec2 dv = v_out - 0.5;
   float dist = length(dv * vec2(1.0, 1.0)) * 1.4142;
   p *= 1.0 + u_vignette * 0.7 * smoothstep(0.35, 1.05, dist);
 
@@ -365,6 +510,11 @@ export interface RenderOptions {
   clip?: boolean
   /** Prova de impressão: condição do papel e se marca as cores que ficam fora dele. */
   proof?: { white: [number, number, number]; black: number; sat: number; warn: boolean; /** usa a tabela do perfil ICC carregada com setProofLut */ icc?: boolean }
+  /**
+   * Geometria: 'on' corta e gira (padrão); 'tool' gira sem cortar (ferramenta de corte);
+   * 'off' mostra a foto original inteira (pincéis, manchas e ajustes locais desenham nela).
+   */
+  geometry?: 'on' | 'tool' | 'off'
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -396,8 +546,14 @@ export class Renderer {
   bgImageId: string | undefined
   private maxLod = 0
   private uniforms = new Map<string, WebGLUniformLocation | null>()
+  /** Tamanho da foto original carregada (texturas, máscaras). */
   width = 0
   height = 0
+  /** Tamanho da última renderização (foto final, já cortada). */
+  outW = 0
+  outH = 0
+  private toneTex: WebGLTexture | null = null
+  private toneKey = ''
 
   /** Espaço de cor da saída: sRGB ou Display P3 (gamut maior, telas e celulares modernos). */
   readonly p3: boolean
@@ -475,6 +631,8 @@ export class Renderer {
     this.height = h
     this.canvas.width = w
     this.canvas.height = h
+    this.outW = w
+    this.outH = h
   }
 
   /** Máscaras da IA de rostos para a imagem atual (ou nenhuma). */
@@ -622,6 +780,8 @@ export class Renderer {
     this.height = h
     this.canvas.width = w
     this.canvas.height = h
+    this.outW = w
+    this.outH = h
   }
 
   private clearHeal() {
@@ -691,11 +851,79 @@ export class Renderer {
     this.healKey = key
   }
 
+  /** Tabela de níveis e curvas: só refaz quando eles mudam. */
+  private setTone(a: Adjustments): boolean {
+    const gl = this.gl
+    if (!hasTone(a)) return false
+    const key = JSON.stringify([a.curve, a.curveR, a.curveG, a.curveB, a.levelsInBlack, a.levelsInWhite, a.levelsGamma, a.levelsOutBlack, a.levelsOutWhite])
+    if (key === this.toneKey && this.toneTex) return true
+    const lut = buildToneLut(a, 1024)
+    const half = new Uint16Array(lut.length)
+    for (let i = 0; i < lut.length; i++) half[i] = toHalf(lut[i])
+    if (!this.toneTex) this.toneTex = gl.createTexture()
+    gl.activeTexture(gl.TEXTURE6)
+    gl.bindTexture(gl.TEXTURE_2D, this.toneTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 1024, 1, 0, gl.RGBA, gl.HALF_FLOAT, half)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.activeTexture(gl.TEXTURE0)
+    this.toneKey = key
+    return true
+  }
+
   render(a: Adjustments, opts: RenderOptions = {}) {
     const gl = this.gl
     if (!this.texture) return
     this.setSpots(a.spots)
-    gl.viewport(0, 0, this.width, this.height)
+    // Geometria: tamanho final e mapeamento para a foto original.
+    const mode = opts.geometry ?? 'on'
+    const rot = (((a.rot90 ?? 0) % 4) + 4) % 4
+    const fr = frameSize(this.width, this.height, mode === 'off' ? 0 : rot)
+    const crop = mode === 'on' ? [a.cropX ?? 0, a.cropY ?? 0, a.cropW ?? 1, a.cropH ?? 1] : [0, 0, 1, 1]
+    const ow = Math.max(1, Math.round(fr.w * crop[2]))
+    const oh = Math.max(1, Math.round(fr.h * crop[3]))
+    if (this.canvas.width !== ow || this.canvas.height !== oh) {
+      this.canvas.width = ow
+      this.canvas.height = oh
+    }
+    this.outW = ow
+    this.outH = oh
+    const geoOn = mode !== 'off' && (rot !== 0 || crop.some((v, i) => v !== (i < 2 ? 0 : 1)) || !!a.angle || !!a.flipH || !!a.flipV || !!a.lensDistortion)
+    gl.useProgram(this.program)
+    gl.uniform1i(this.u('u_geo'), geoOn ? 1 : 0)
+    gl.uniform4fv(this.u('u_crop'), crop)
+    gl.uniform1f(this.u('u_angle'), mode === 'off' ? 0 : ((a.angle ?? 0) * Math.PI) / 180)
+    gl.uniform1i(this.u('u_rot'), mode === 'off' ? 0 : rot)
+    gl.uniform2f(this.u('u_flip'), mode !== 'off' && a.flipH ? -1 : 1, mode !== 'off' && a.flipV ? -1 : 1)
+    gl.uniform2f(this.u('u_srcSize'), this.width, this.height)
+    gl.uniform1f(this.u('u_dist'), mode === 'off' ? 0 : ((a.lensDistortion ?? 0) / 100) * 0.15)
+    gl.uniform1f(this.u('u_ca'), (a.lensCA ?? 0) / 100)
+    gl.uniform1f(this.u('u_lensVig'), (a.lensVignette ?? 0) / 100)
+    gl.uniform1f(this.u('u_clarity'), (a.clarity ?? 0) / 100)
+    gl.uniform1f(this.u('u_texture'), (a.texture ?? 0) / 100)
+    gl.uniform1f(this.u('u_dehaze'), (a.dehaze ?? 0) / 100)
+    gl.uniform1f(this.u('u_nrLuma'), (a.noiseLuma ?? 0) / 100)
+    gl.uniform1f(this.u('u_nrColor'), (a.noiseColor ?? 0) / 100)
+    const cal = calibrationMatrix(a)
+    gl.uniform1i(this.u('u_calOn'), cal ? 1 : 0)
+    if (cal) gl.uniformMatrix3fv(this.u('u_cal'), false, cal)
+    gl.uniform1f(this.u('u_shadowTint'), (a.calShadowTint ?? 0) / 100)
+    gl.uniform3fv(this.u('u_gradeMid'), hueToRgb(a.gradeMidHue ?? 30))
+    gl.uniform3fv(this.u('u_gradeGlobal'), hueToRgb(a.gradeGlobalHue ?? 30))
+    gl.uniform1f(this.u('u_gradeMidAmt'), (a.gradeMidSat ?? 0) / 100)
+    gl.uniform1f(this.u('u_gradeGlobalAmt'), (a.gradeGlobalSat ?? 0) / 100)
+    gl.uniform1f(this.u('u_gradeBlend'), (a.gradeBlend ?? 50) / 100)
+    const tone = this.setTone(a)
+    gl.useProgram(this.program)
+    gl.activeTexture(gl.TEXTURE6)
+    gl.bindTexture(gl.TEXTURE_2D, tone ? this.toneTex : null)
+    gl.uniform1i(this.u('u_tone'), 6)
+    gl.uniform1i(this.u('u_toneOn'), tone ? 1 : 0)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.viewport(0, 0, ow, oh)
     gl.useProgram(this.program)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.healTex ?? this.texture)
@@ -723,8 +951,8 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE4)
     gl.bindTexture(gl.TEXTURE_2D, this.bgTex)
     gl.uniform1i(this.u('u_bg'), 4)
-    const mode = { none: 0, cor: 1, estudio: 2, imagem: 3 }[a.bgMode ?? 'none'] ?? 0
-    gl.uniform1i(this.u('u_bgMode'), this.extraTex && (mode !== 3 || this.bgTex) ? mode : 0)
+    const bgMode = { none: 0, cor: 1, estudio: 2, imagem: 3 }[a.bgMode ?? 'none'] ?? 0
+    gl.uniform1i(this.u('u_bgMode'), this.extraTex && (bgMode !== 3 || this.bgTex) ? bgMode : 0)
     gl.uniform3fv(this.u('u_bgC1'), hexToRgb(a.bgColor ?? '#e8e2d8'))
     gl.uniform3fv(this.u('u_bgC2'), hexToRgb(a.bgColor2 ?? '#5f574e'))
     gl.uniform1f(this.u('u_bgAspect'), this.bgAspect)
@@ -783,9 +1011,9 @@ export class Renderer {
   /** Pixels RGBA da última renderização (linhas de baixo para cima, como o WebGL devolve). */
   pixels() {
     const gl = this.gl
-    const data = new Uint8Array(this.width * this.height * 4)
-    gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, data)
-    return { data, width: this.width, height: this.height }
+    const data = new Uint8Array(this.outW * this.outH * 4)
+    gl.readPixels(0, 0, this.outW, this.outH, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    return { data, width: this.outW, height: this.outH }
   }
 
   /** Leitura da última renderização num buffer reaproveitado: sem alocar dezenas de MB a cada atualização. */
@@ -794,20 +1022,20 @@ export class Renderer {
   /** Pixels da última renderização num buffer compartilhado (não guarde: muda na próxima leitura). */
   readback() {
     const gl = this.gl
-    const need = this.width * this.height * 4
+    const need = this.outW * this.outH * 4
     if (!this.readBuf || this.readBuf.length !== need) this.readBuf = new Uint8Array(need)
-    gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, this.readBuf)
+    gl.readPixels(0, 0, this.outW, this.outH, gl.RGBA, gl.UNSIGNED_BYTE, this.readBuf)
     return this.readBuf
   }
 
   /** Histograma RGB + luminância (256 posições) da última renderização, por amostragem. */
   histogram(step = 4) {
-    return computeScope('histograma', this.readback(), this.width, this.height, step) as HistogramData
+    return computeScope('histograma', this.readback(), this.outW, this.outH, step) as HistogramData
   }
 
   /** Escopo pedido (histograma, forma de onda, parade ou vetorscópio) da última renderização. */
   scope(kind: ScopeKind, step = 8): ScopeData {
-    return computeScope(kind, this.readback(), this.width, this.height, step)
+    return computeScope(kind, this.readback(), this.outW, this.outH, step)
   }
 
   dispose() {
@@ -818,6 +1046,7 @@ export class Renderer {
     if (this.localTex) gl.deleteTexture(this.localTex)
     if (this.bgTex) gl.deleteTexture(this.bgTex)
     if (this.lutTex) gl.deleteTexture(this.lutTex)
+    if (this.toneTex) gl.deleteTexture(this.toneTex)
     this.clearHeal()
     if (this.healProgram) gl.deleteProgram(this.healProgram)
     gl.deleteProgram(this.program)

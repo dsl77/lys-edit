@@ -26,6 +26,7 @@ const KEYS: [string, string][] = [
   ['F', 'tela cheia (ESC sai)'],
   ['L', 'luzes apagadas: escurecer, apagar, acender'],
   ['H', 'pincel de manchas (ESC desliga)'],
+  ['R', 'cortar e endireitar (Enter ou ESC conclui)'],
   ['A', 'ajuste automático'],
   ['M / J / S', 'máscaras, recortes, prova de impressão'],
   ['Ctrl + Z / Ctrl + Y', 'desfazer e refazer'],

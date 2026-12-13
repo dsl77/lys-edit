@@ -35,7 +35,60 @@ export function defaultAdjustments(): Adjustments {
     bgEdge: 0,
     locals: [],
     spots: [],
+    curve: [0, 0, 255, 255],
+    curveR: [0, 0, 255, 255],
+    curveG: [0, 0, 255, 255],
+    curveB: [0, 0, 255, 255],
+    levelsInBlack: 0,
+    levelsInWhite: 255,
+    levelsGamma: 1,
+    levelsOutBlack: 0,
+    levelsOutWhite: 255,
+    gradeMidHue: 30,
+    gradeMidSat: 0,
+    gradeGlobalHue: 30,
+    gradeGlobalSat: 0,
+    gradeBlend: 50,
+    clarity: 0,
+    texture: 0,
+    dehaze: 0,
+    noiseLuma: 0,
+    noiseColor: 0,
+    lensDistortion: 0,
+    lensVignette: 0,
+    lensCA: 0,
+    calShadowTint: 0,
+    calRedHue: 0,
+    calRedSat: 0,
+    calGreenHue: 0,
+    calGreenSat: 0,
+    calBlueHue: 0,
+    calBlueSat: 0,
+    cropX: 0,
+    cropY: 0,
+    cropW: 1,
+    cropH: 1,
+    angle: 0,
+    rot90: 0,
+    flipH: false,
+    flipV: false,
+    cropAspect: 'original',
   }
+}
+
+/** Campos de geometria (corte, rotação e espelhamento). */
+export const GEOMETRY_KEYS = ['cropX', 'cropY', 'cropW', 'cropH', 'angle', 'rot90', 'flipH', 'flipV', 'cropAspect'] as const
+
+export function hasGeometry(a: Partial<Adjustments>): boolean {
+  return (a.cropX ?? 0) !== 0 || (a.cropY ?? 0) !== 0 || (a.cropW ?? 1) !== 1 || (a.cropH ?? 1) !== 1 || (a.angle ?? 0) !== 0 || (a.rot90 ?? 0) % 4 !== 0 || !!a.flipH || !!a.flipV
+}
+
+/** Ajustes padrão mantendo o corte da foto (para o "antes" ter o mesmo enquadramento). */
+export function baseWithGeometry(a: Adjustments): Adjustments {
+  const d = defaultAdjustments() as unknown as Record<string, unknown>
+  for (const k of GEOMETRY_KEYS) d[k] = a[k] ?? d[k]
+  d.lensDistortion = a.lensDistortion ?? 0
+  return d as unknown as Adjustments
 }
 
 export function cloneAdjustments(a: Adjustments): Adjustments {
@@ -46,6 +99,10 @@ export function cloneAdjustments(a: Adjustments): Adjustments {
     hslLum: [...a.hslLum],
     locals: (a.locals ?? []).map((l) => ({ ...l, strokes: l.strokes.map((s) => ({ ...s, pts: [...s.pts] })) })),
     spots: (a.spots ?? []).map((s) => ({ ...s })),
+    curve: [...(a.curve ?? [0, 0, 255, 255])],
+    curveR: [...(a.curveR ?? [0, 0, 255, 255])],
+    curveG: [...(a.curveG ?? [0, 0, 255, 255])],
+    curveB: [...(a.curveB ?? [0, 0, 255, 255])],
   }
 }
 
@@ -67,13 +124,18 @@ export const ADJUSTMENT_GROUPS = {
   tom: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'],
   presenca: ['vibrance', 'saturation', 'sharpen'],
   hsl: ['hslHue', 'hslSat', 'hslLum'],
-  separacao: ['splitShadowHue', 'splitShadowSat', 'splitHighlightHue', 'splitHighlightSat', 'splitBalance'],
+  curvas: ['curve', 'curveR', 'curveG', 'curveB', 'levelsInBlack', 'levelsInWhite', 'levelsGamma', 'levelsOutBlack', 'levelsOutWhite'],
+  separacao: ['splitShadowHue', 'splitShadowSat', 'splitHighlightHue', 'splitHighlightSat', 'splitBalance', 'gradeMidHue', 'gradeMidSat', 'gradeGlobalHue', 'gradeGlobalSat', 'gradeBlend'],
+  detalhe: ['clarity', 'texture', 'dehaze', 'noiseLuma', 'noiseColor'],
+  lente: ['lensDistortion', 'lensVignette', 'lensCA'],
+  calibracao: ['calShadowTint', 'calRedHue', 'calRedSat', 'calGreenHue', 'calGreenSat', 'calBlueHue', 'calBlueSat'],
   retrato: ['skinSmooth', 'eyes', 'teeth', 'undereye', 'blemish'],
   efeitos: ['vignette', 'bgBlur'],
   fundo: ['bgMode', 'bgColor', 'bgColor2', 'bgImage', 'bgImageBlur', 'bgEdge'],
   locais: ['locals'],
   manchas: ['spots'],
   perfil: ['cameraProfile'],
+  corte: ['cropX', 'cropY', 'cropW', 'cropH', 'angle', 'rot90', 'flipH', 'flipV', 'cropAspect'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
 
 export type AdjustmentGroup = keyof typeof ADJUSTMENT_GROUPS
@@ -83,7 +145,12 @@ export const GROUP_LABELS: Record<AdjustmentGroup, string> = {
   tom: 'Tom',
   presenca: 'Presença',
   hsl: 'HSL',
-  separacao: 'Separação de tons',
+  curvas: 'Curvas e níveis',
+  separacao: 'Gradação de cor',
+  detalhe: 'Detalhe',
+  lente: 'Correção de lente',
+  calibracao: 'Calibração',
+  corte: 'Corte e rotação',
   retrato: 'Retrato',
   efeitos: 'Efeitos',
   locais: 'Ajustes locais',

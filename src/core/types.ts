@@ -53,6 +53,51 @@ export interface Adjustments {
   locals: LocalAdjustment[]
   /** Remoção de manchas e objetos: pontos corrigidos com textura de outro lugar da foto. */
   spots: Spot[]
+  // Curvas: pontos [x0, y0, x1, y1, ...] de 0 a 255; geral e por canal.
+  curve: number[]
+  curveR: number[]
+  curveG: number[]
+  curveB: number[]
+  // Níveis (entrada preto/branco, meio-tom, saída preto/branco), 0..255; meio-tom 0.1..9.99
+  levelsInBlack: number
+  levelsInWhite: number
+  levelsGamma: number
+  levelsOutBlack: number
+  levelsOutWhite: number
+  // Gradação de cor: meios-tons e global (sombras e luzes usam os campos da separação de tons)
+  gradeMidHue: number // 0..360
+  gradeMidSat: number // 0..100
+  gradeGlobalHue: number
+  gradeGlobalSat: number
+  gradeBlend: number // 0..100, quanto as faixas se misturam
+  // Detalhe
+  clarity: number // -100..100
+  texture: number // -100..100
+  dehaze: number // -100..100
+  noiseLuma: number // 0..100
+  noiseColor: number // 0..100
+  // Correção de lente
+  lensDistortion: number // -100..100 (positivo corrige barril)
+  lensVignette: number // -100..100 (positivo clareia os cantos)
+  lensCA: number // -100..100 (aberração cromática lateral)
+  // Calibração de cores
+  calShadowTint: number // -100..100
+  calRedHue: number
+  calRedSat: number
+  calGreenHue: number
+  calGreenSat: number
+  calBlueHue: number
+  calBlueSat: number
+  // Corte e rotação: retângulo normalizado no quadro já girado
+  cropX: number
+  cropY: number
+  cropW: number
+  cropH: number
+  angle: number // -45..45 graus (endireitar)
+  rot90: number // 0..3 quartos de volta no sentido horário
+  flipH: boolean
+  flipV: boolean
+  cropAspect: string // 'original', 'livre' ou 'L:A'
 }
 
 /**

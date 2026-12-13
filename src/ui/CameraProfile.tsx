@@ -2,6 +2,7 @@ import { Camera, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { addDcp, listDcp, removeDcp, type StoredDcp } from '../core/catalog'
 import { dcpInfo } from '../core/raw'
+import { findAdobeProfile, isDesktop } from '../core/desktop'
 import type { CameraInfo } from '../core/types'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -29,11 +30,34 @@ export function CameraProfileField({ camera, value, onChange, notify }: { camera
   const others = list.filter((p) => !matchesCamera(p, camera))
   const current = list.find((p) => p.id === value)
 
-  const load = async (file: File) => {
+  // "Adobe Padrão": o perfil é da Adobe e não pode vir com o NORVA Pro; no computador com o
+  // Lightroom ou o Camera Raw instalados, ele é encontrado e guardado no catálogo uma vez só.
+  const adobe = list.find((p) => p.name === 'Adobe Padrão' && matchesCamera(p, camera))
+  const useAdobe = async () => {
+    if (adobe) return onChange(adobe.id)
+    if (!camera) return
+    if (!isDesktop()) {
+      notify('No navegador, carregue o arquivo "' + camera.model + ' Adobe Standard.dcp" da pasta CameraProfiles da Adobe.')
+      input.current?.click()
+      return
+    }
+    try {
+      const data = await findAdobeProfile(camera.make, camera.model)
+      if (!data) {
+        notify(`Perfil Adobe Padrão da ${camera.model} não encontrado. Ele vem com o Lightroom ou o Camera Raw; com eles instalados, tente de novo, ou carregue o .dcp.`)
+        return
+      }
+      await load(new File([data], 'Adobe Padrão.dcp'), 'Adobe Padrão')
+    } catch (e) {
+      notify(`Não foi possível ler o perfil Adobe Padrão: ${(e as Error).message}`)
+    }
+  }
+
+  const load = async (file: File, forceName?: string) => {
     try {
       const data = await file.arrayBuffer()
       const info = await dcpInfo(new Uint8Array(data.slice(0)))
-      const item: StoredDcp = { id: `${Date.now().toString(36)}-${data.byteLength}`, name: info.name || file.name.replace(/\.dcp$/i, ''), camera: info.camera, data }
+      const item: StoredDcp = { id: `${Date.now().toString(36)}-${data.byteLength}`, name: forceName || info.name || file.name.replace(/\.dcp$/i, ''), camera: info.camera, data }
       await addDcp(item)
       setList(await listDcp())
       onChange(item.id)
@@ -55,10 +79,12 @@ export function CameraProfileField({ camera, value, onChange, notify }: { camera
           value={value ?? ''}
           onChange={(e) => {
             if (e.target.value === '__carregar') input.current?.click()
+            else if (e.target.value === '__adobe') void useAdobe()
             else onChange(e.target.value)
           }}
         >
           <option value="">Padrão do NORVA Pro</option>
+          {!adobe && <option value="__adobe">Adobe Padrão</option>}
           {mine.length > 0 && (
             <optgroup label="Desta câmera">
               {mine.map((p) => (

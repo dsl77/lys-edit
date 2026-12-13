@@ -1,7 +1,8 @@
-import { Columns2, Expand, ImagePlus, Moon, Scan, Shrink, SquareSplitHorizontal, ZoomIn, ZoomOut, Aperture, Blend, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, Trash2 } from 'lucide-react'
+import { Columns2, Expand, ImagePlus, Moon, Scan, Shrink, SquareSplitHorizontal, ZoomIn, ZoomOut, Aperture, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
-import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
+import { ADJUSTMENT_GROUPS, applyPartial, baseWithGeometry, defaultAdjustments, GEOMETRY_KEYS, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
+import { CalibrationSection, CropOverlay, CropSection, CurvesSection, DetailSection, FiltersSection, GradingSection, LensSection } from './AdjustSections'
 import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/history'
 import { Renderer } from '../core/renderer'
 import { autoAdjust, faceLuma } from '../core/auto'
@@ -56,6 +57,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null)
   const [stageSize, setStageSize] = useState<Size>()
   const [imgSize, setImgSize] = useState<Size>()
+  const [srcSize, setSrcSize] = useState<Size>()
+  const [cropTool, setCropTool] = useState(false)
   const [zoom, setZoom] = useState<number | null>(null)
   const [pan, setPan] = useState<Pan>({ x: 0, y: 0 })
   const [compare, setCompare] = useState<'off' | 'split' | 'lado' | 'ref'>('off')
@@ -134,7 +137,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [hslTab, setHslTab] = useState<'hslHue' | 'hslSat' | 'hslLum'>('hslHue')
   const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
-  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>(Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[])
+  // O corte fica de fora por padrão: cada foto tem o seu enquadramento.
+  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>((Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).filter((g) => g !== 'corte'))
   const [renderMs, setRenderMs] = useState<number>()
   const [maskTick, setMaskTick] = useState(0)
   const [localId, setLocalId] = useState<string>()
@@ -196,6 +200,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     loadIntoRenderer(r, asset, PREVIEW_MAX, () => alive, () => {
       // Prévia embutida já na tela: dá para olhar e ajustar enquanto o RAW revela.
       setImgSize({ w: r.width, h: r.height })
+      setSrcSize({ w: r.width, h: r.height })
       beforeStale.current = true
       setDeveloping(true)
       setReady(true)
@@ -203,6 +208,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       .then(() => {
         if (!alive) return
         setImgSize({ w: r.width, h: r.height })
+        setSrcSize({ w: r.width, h: r.height })
         beforeStale.current = true
         setDeveloping(false)
         setReady(true)
@@ -215,39 +221,48 @@ export function EditorView({ api }: { api: CatalogApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asset?.id, asset?.adjustments.cameraProfile])
 
+  // Geometria da prévia: cortando, a foto aparece inteira (já endireitada); com pincéis,
+  // manchas ou ajustes locais, aparece a original inteira, onde eles são desenhados.
+  const geometry: 'on' | 'tool' | 'off' = cropTool ? 'tool' : spotTool || spotId || localId ? 'off' : 'on'
+  const geoKey = adj ? JSON.stringify([geometry, ...GEOMETRY_KEYS.map((k) => adj[k]), adj.lensDistortion]) : ''
+  useEffect(() => {
+    beforeStale.current = true
+  }, [geoKey])
+
   // Renderiza a cada mudança, no máximo uma vez por quadro.
   useEffect(() => {
     const r = rendererRef.current
     if (!ready || !r || !adj) return
     const id = requestAnimationFrame(() => {
-      // Comparação: o "antes" é desenhado uma vez por foto numa tela 2D ao lado.
+      // Comparação: o "antes" é desenhado uma vez por foto numa tela 2D ao lado, com o mesmo corte.
       const bc = beforeRef.current
       if (bc && beforeStale.current && canvasRef.current) {
-        r.render(defaultAdjustments(), {})
+        r.render(baseWithGeometry(adj), { geometry })
         bc.width = canvasRef.current.width
         bc.height = canvasRef.current.height
         bc.getContext('2d')?.drawImage(canvasRef.current, 0, 0)
         beforeStale.current = false
       }
       const t0 = performance.now()
-      r.render(before ? defaultAdjustments() : hoverPreset ? applyPartial(adj, hoverPreset.adjustments) : adj, { showMask, showLocal: showLocal && !!localId, clip, proof })
+      r.render(before ? baseWithGeometry(adj) : hoverPreset ? applyPartial(adj, hoverPreset.adjustments) : adj, { showMask, showLocal: showLocal && !!localId, clip, proof, geometry })
       setRenderMs(performance.now() - t0)
+      setImgSize((s) => (s && s.w === r.outW && s.h === r.outH ? s : { w: r.outW, h: r.outH }))
     })
     // Os escopos leem a imagem de volta da GPU: só depois que o controle para de mexer,
     // e sem o aviso de recorte pintado por cima (renderiza limpo, lê e volta).
     const h = mode === 'simples'
       ? 0
       : window.setTimeout(() => {
-          const opts = { showMask, showLocal: showLocal && !!localId, proof: proof && { ...proof, warn: false } }
-          if (clip || proof?.warn) r.render(before ? defaultAdjustments() : adj, opts)
+          const opts = { showMask, showLocal: showLocal && !!localId, proof: proof && { ...proof, warn: false }, geometry }
+          if (clip || proof?.warn) r.render(before ? baseWithGeometry(adj) : adj, opts)
           setScope(r.scope(scopeKind, 8))
-          if (clip || proof?.warn) r.render(before ? defaultAdjustments() : adj, { ...opts, clip, proof })
+          if (clip || proof?.warn) r.render(before ? baseWithGeometry(adj) : adj, { ...opts, clip, proof })
         }, 160)
     return () => {
       cancelAnimationFrame(id)
       window.clearTimeout(h)
     }
-  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, proof, scopeKind, mode, compare, hoverPreset])
+  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, proof, scopeKind, mode, compare, hoverPreset, geometry])
 
   // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
   const wantsPerson = (adj?.bgBlur ?? 0) > 0 || (adj?.bgMode ?? 'none') !== 'none'
@@ -303,7 +318,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const runAuto = () => {
     const r = rendererRef.current
     if (!r || !ready || !asset) return
-    r.render(defaultAdjustments())
+    r.render(defaultAdjustments(), { geometry: 'off' })
     const px = r.pixels()
     const main = faces.reduce<(typeof faces)[number] | undefined>((a, b) => (!a || b.box[2] * b.box[3] > a.box[2] * a.box[3] ? b : a), undefined)
     const fl = main ? faceLuma(px, main.box, true) : undefined
@@ -327,14 +342,26 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const addSpot = (x: number, y: number) => {
     const r = rendererRef.current
     const sp = newSpot(x, y, spotSize, spotMode)
-    if (r) Object.assign(sp, pickSource({ data: r.readback(), width: r.width, height: r.height, flipY: true }, x, y, spotSize))
+    if (r) Object.assign(sp, pickSource({ data: r.readback(), width: r.outW, height: r.outH, flipY: true }, x, y, spotSize))
     change(spotMode === 'heal' ? 'Mancha corrigida' : 'Mancha clonada', { spots: [...spots, sp] })
     setSpotId(sp.id)
   }
   const toggleSpotTool = (v: boolean) => {
     setSpotTool(v)
-    if (v) setLocalId(undefined)
-    else setSpotId(undefined)
+    if (v) {
+      setLocalId(undefined)
+      setCropTool(false)
+    } else setSpotId(undefined)
+  }
+  const toggleCropTool = (v: boolean) => {
+    setCropTool(v)
+    if (v) {
+      setSpotTool(false)
+      setSpotId(undefined)
+      setLocalId(undefined)
+      setZoom(null)
+      setPan({ x: 0, y: 0 })
+    }
   }
 
   const setArr = (key: 'hslHue' | 'hslSat' | 'hslLum', i: number, v: number) => {
@@ -530,6 +557,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'j') setClip((v) => !v)
       else if (!mod && k === 's') setProofOn((v) => !v)
       else if (!mod && k === 'h') toggleSpotTool(!spotTool)
+      else if (!mod && k === 'r') toggleCropTool(!cropTool)
+      else if ((k === 'escape' || k === 'enter') && cropTool) toggleCropTool(false)
       else if (k === 'escape' && (spotTool || spotId)) {
         // ESC desliga o pincel de manchas e solta a mancha selecionada.
         toggleSpotTool(false)
@@ -746,6 +775,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
               prévia em {renderMs.toFixed(1)} ms
             </div>
           )}
+          {ready && cropTool && box && srcSize && <CropOverlay box={box} adj={adj} src={srcSize} change={change} />}
           {ready && !before && (spotTool || selectedSpot) && (
             <SpotOverlay
               canvas={canvasRef.current}
@@ -942,6 +972,16 @@ export function EditorView({ api }: { api: CatalogApi }) {
         </details>
 
         <div className="divider" />
+        <FiltersSection
+          onHover={setHoverPreset}
+          onApply={(p) => {
+            setHoverPreset(undefined)
+            change(`Filtro: ${p.name}`, p.adjustments)
+          }}
+        />
+        <div className="divider" />
+        <CropSection adj={adj} change={change} active={cropTool} setActive={toggleCropTool} src={srcSize} />
+        <div className="divider" />
         <details className="section" open>
           <summary>
             <h2>
@@ -971,6 +1011,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
         {!simple && (
           <>
             <div className="divider" />
+            <CurvesSection adj={adj} change={change} />
+            <div className="divider" />
             <details className="section">
               <summary>
                 <h2>
@@ -995,18 +1037,13 @@ export function EditorView({ api }: { api: CatalogApi }) {
               ))}
             </details>
             <div className="divider" />
-            <details className="section">
-              <summary>
-                <h2>
-                  <Blend size={16} /> Separação de tons
-                </h2>
-              </summary>
-              <Slider label="Sombras: matiz" track="hue" value={adj.splitShadowHue} min={0} max={360} defaultValue={220} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das sombras', { splitShadowHue: v })} />
-              <Slider label="Sombras: intensidade" value={adj.splitShadowSat} min={0} max={100} onChange={(v) => change('Separação: sombras', { splitShadowSat: v })} />
-              <Slider label="Altas luzes: matiz" track="hue" value={adj.splitHighlightHue} min={0} max={360} defaultValue={40} format={(v) => `${v}°`} onChange={(v) => change('Separação: matiz das luzes', { splitHighlightHue: v })} />
-              <Slider label="Altas luzes: intensidade" value={adj.splitHighlightSat} min={0} max={100} onChange={(v) => change('Separação: luzes', { splitHighlightSat: v })} />
-              <Slider label="Equilíbrio" value={adj.splitBalance} min={-100} max={100} onChange={(v) => change('Separação: equilíbrio', { splitBalance: v })} />
-            </details>
+            <GradingSection adj={adj} change={change} />
+            <div className="divider" />
+            <DetailSection adj={adj} change={change} />
+            <div className="divider" />
+            <LensSection adj={adj} change={change} />
+            <div className="divider" />
+            <CalibrationSection adj={adj} change={change} />
             <div className="divider" />
             <details className="section">
               <summary>

@@ -529,3 +529,36 @@ input[type=range]:disabled { cursor: default; }
 .remove-opts { display: flex; flex-direction: column; gap: 8px; }
 .remove-opts .btn { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; text-align: left; height: auto; white-space: normal; width: 100%; }
 .remove-opts .btn .quiet { font-weight: 400; font-size: 12px; }
+
+/* Corte e rotação */
+.stage .crop-layer { position: absolute; z-index: 3; touch-action: none; }
+.crop-rect { position: absolute; box-shadow: 0 0 0 9999px rgba(11, 16, 18, 0.62); outline: 1px solid var(--warm-white); cursor: move; touch-action: none; }
+.crop-rect .third { position: absolute; background: rgba(247, 245, 239, 0.35); pointer-events: none; }
+.crop-rect .third.v1, .crop-rect .third.v2 { top: 0; bottom: 0; width: 1px; }
+.crop-rect .third.v1 { left: 33.333%; }
+.crop-rect .third.v2 { left: 66.666%; }
+.crop-rect .third.h1, .crop-rect .third.h2 { left: 0; right: 0; height: 1px; }
+.crop-rect .third.h1 { top: 33.333%; }
+.crop-rect .third.h2 { top: 66.666%; }
+.crop-handle { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; background: var(--graphite); border: 2px solid var(--accent); border-radius: 3px; touch-action: none; }
+.crop-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.crop-handle.n { left: 50%; top: 0; cursor: ns-resize; }
+.crop-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.crop-handle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.crop-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.crop-handle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.crop-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.crop-handle.w { left: 0; top: 50%; cursor: ew-resize; }
+
+/* Curvas */
+.curve-editor { width: 100%; aspect-ratio: 1; background: rgba(17, 23, 25, 0.7); border: 1px solid var(--line-2); border-radius: 10px; cursor: crosshair; touch-action: none; }
+.curve-editor .grid line { stroke: var(--line-2); stroke-width: 1; }
+.curve-editor .diag { stroke: var(--line); stroke-dasharray: 4 4; }
+.curve-editor path { fill: none; stroke-width: 2.2; }
+.curve-editor circle { stroke: var(--soft-black); stroke-width: 1.5; cursor: grab; }
+
+/* Filtros */
+.filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.filter-tile { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 10px; border: 1px solid var(--line); background: rgba(17, 23, 25, 0.45); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.filter-tile:hover, .filter-tile:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.filter-swatch { width: 26px; height: 26px; border-radius: 7px; flex: none; border: 1px solid var(--line-2); }

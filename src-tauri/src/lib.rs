@@ -336,6 +336,85 @@ async fn open_folder(path: String) -> Result<(), String> {
   cmd.arg(&p).spawn().map(|_| ()).map_err(|e| format!("não foi possível abrir a pasta: {e}"))
 }
 
+/// Pastas onde o Adobe Camera Raw / Lightroom instala os perfis de câmera.
+fn adobe_profile_dirs() -> Vec<PathBuf> {
+  #[allow(unused_mut)]
+  let mut v = Vec::new();
+  #[cfg(target_os = "windows")]
+  {
+    let pd = std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into());
+    v.push(PathBuf::from(pd).join("Adobe").join("CameraRaw").join("CameraProfiles"));
+    if let Ok(a) = std::env::var("APPDATA") {
+      v.push(PathBuf::from(a).join("Adobe").join("CameraRaw").join("CameraProfiles"));
+    }
+  }
+  #[cfg(target_os = "macos")]
+  {
+    v.push(PathBuf::from("/Library/Application Support/Adobe/CameraRaw/CameraProfiles"));
+    if let Ok(h) = std::env::var("HOME") {
+      v.push(PathBuf::from(h).join("Library/Application Support/Adobe/CameraRaw/CameraProfiles"));
+    }
+  }
+  v
+}
+
+fn norm_name(s: &str) -> String {
+  s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase()
+}
+
+/// Procura o perfil "Adobe Standard" da câmera nas pastas da Adobe (o arquivo é da Adobe e
+/// não pode vir junto com o NORVA Pro). Devolve o conteúdo do .dcp; vazio quando não acha.
+#[tauri::command]
+async fn find_adobe_profile(make: String, model: String) -> Result<Response, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let model_n = norm_name(&model);
+    let full_n = norm_name(&format!("{make} {model}"));
+    if model_n.is_empty() {
+      return Vec::new();
+    }
+    let mut best: Option<(usize, PathBuf)> = None;
+    for root in adobe_profile_dirs() {
+      let mut stack = vec![(root, 0usize)];
+      while let Some((dir, depth)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+          let p = e.path();
+          if p.is_dir() {
+            if depth < 3 {
+              stack.push((p, depth + 1));
+            }
+            continue;
+          }
+          let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+          if !name.to_ascii_lowercase().ends_with(".dcp") {
+            continue;
+          }
+          let n = norm_name(name.trim_end_matches(".dcp").trim_end_matches(".DCP"));
+          if !n.contains("adobestandard") {
+            continue;
+          }
+          let cam = n.replace("adobestandard", "");
+          // Nome exato da câmera vale mais que um nome que só contém o modelo.
+          let score = if cam == full_n || cam == model_n {
+            3
+          } else if cam.ends_with(&model_n) {
+            2
+          } else {
+            0
+          };
+          if score > 0 && best.as_ref().map_or(true, |(s, _)| score > *s) {
+            best = Some((score, p));
+          }
+        }
+      }
+    }
+    best.and_then(|(_, p)| std::fs::read(p).ok()).unwrap_or_default()
+  })
+  .await
+  .map(Response::new)
+  .map_err(|e| e.to_string())
+}
+
 /// Cabeçalhos HTTP só levam ASCII: nomes com acento chegam codificados (encodeURIComponent).
 fn percent_decode(s: &str) -> String {
   let b = s.as_bytes();
@@ -469,7 +548,7 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
     .manage(Camera::default())
-    .invoke_handler(tauri::generate_handler![trash_photos, open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
+    .invoke_handler(tauri::generate_handler![find_adobe_profile, trash_photos, open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }
