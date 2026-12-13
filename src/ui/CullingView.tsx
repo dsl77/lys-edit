@@ -14,6 +14,7 @@ import { groupSizes, suggestFlag } from '../core/suggest'
 import type { AssetMeta, Flag } from '../core/types'
 import { useThumb } from './useThumb'
 import { applySelection, decodeSelection } from '../core/gallery'
+import { Splitter } from './Splitter'
 
 type Filter = 'todas' | 'escolhidas' | 'rejeitadas' | 'sugeridas' | 'problemas' | 'olhos' | 'sem-marca' | 'cliente'
 
@@ -502,6 +503,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
         onApplyWorkflow={applyWf}
         onOpenFolder={isDesktop() ? (dir) => void openFolder(dir).catch((e) => notify(String(e))) : undefined}
       />
+      <Splitter side="left" />
       <main className="main">
         <div className="glass toolbar">
           {FILTERS.map(([id, label]) => (
@@ -680,6 +682,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
         </div>
       )}
 
+      <Splitter side="right" />
       <aside className="glass panel side-r" aria-label="Análise da foto">
         {active && (
           <>

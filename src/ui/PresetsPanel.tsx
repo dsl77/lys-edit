@@ -1,6 +1,7 @@
-import { Bookmark, ChevronRight, Download, Folder, FolderInput, FolderPlus, Search, Trash2, Upload, X, Save } from 'lucide-react'
+import { Bookmark, Check, ChevronRight, Pencil, Download, Folder, FolderInput, FolderPlus, Search, Trash2, Upload, X, Save } from 'lucide-react'
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { ConfirmDialog, ContextMenu } from './Menus'
 import { parsePresetFile, presetToXmp } from '../core/lrPreset'
 import type { Preset } from '../core/types'
 import { saveFile } from './saveFile'
@@ -17,6 +18,38 @@ function loadFolders(): string[] {
 }
 
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'preset'
+
+/** Presets "separadores" de pacotes do Lightroom (ex.: "0015.01 ------ Plano de Fundo - Clarear ------"). */
+export const isSeparator = (name: string) => /-{3,}|—{2,}|={3,}/.test(name)
+const cleanTitle = (name: string) => name.replace(/^[\d.\s]+/, '').replace(/[-—=]{2,}/g, ' ').replace(/\s+/g, ' ').trim()
+/** Grupo pelo nome: tira numeração do início, etiquetas como [AI] e as intensidades (+, ++, 1, 2) do fim. */
+const stemOf = (name: string) =>
+  name
+    .replace(/^[\d.\s]+-?\s*/, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/[\s+\-–\d]+$/, '')
+    .trim()
+
+type Section = { title: string; key: string; p?: undefined } | { title?: undefined; key?: undefined; p: Preset }
+
+/**
+ * Ordena como o Lightroom (pelo nome, com números em ordem) e separa por títulos: os separadores
+ * do próprio pacote viram títulos; sem eles, presets com o mesmo começo de nome ganham um título.
+ */
+export function sectionize(list: Preset[]): Section[] {
+  const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' }))
+  if (sorted.some((p) => isSeparator(p.name))) return sorted.map((p) => (isSeparator(p.name) ? { title: cleanTitle(p.name), key: p.id } : { p }))
+  const out: Section[] = []
+  const stems = sorted.map((p) => stemOf(p.name))
+  const distinct = new Set(stems)
+  const useTitles = distinct.size > 1 && distinct.size < sorted.length
+  sorted.forEach((p, i) => {
+    const s = stems[i]
+    if (useTitles && s && s !== stems[i - 1] && s === stems[i + 1]) out.push({ title: s, key: `t:${s}:${i}` })
+    out.push({ p })
+  })
+  return out
+}
 
 /**
  * Galeria de presets do editor: pastas, salvar, importar (.xmp, .lrtemplate ou .zip com vários),
@@ -48,6 +81,10 @@ export function PresetsPanel({
   const fileInput = useRef<HTMLInputElement>(null)
   const dirInput = useRef<HTMLInputElement>(null)
   const [dropping, setDropping] = useState(false)
+  // Botão direito: renomear, exportar e apagar (com confirmação).
+  const [menu, setMenu] = useState<{ x: number; y: number; preset?: Preset; folder?: string }>()
+  const [renaming, setRenaming] = useState<{ preset?: string; folder?: string; value: string }>()
+  const [asking, setAsking] = useState<{ text: string; confirm: string; run: () => void }>()
 
   const folders = useMemo(() => {
     const all = new Set<string>(extraFolders)
@@ -146,10 +183,49 @@ export function PresetsPanel({
 
   const removeFolder = (f: string) => {
     const inside = presets.filter((p) => p.folder === f)
-    if (inside.length && !window.confirm(`Apagar a pasta "${f}"? Os ${inside.length} presets dela vão para "Sem pasta".`)) return
-    setPresets(presets.map((p) => (p.folder === f ? { ...p, folder: undefined } : p)))
-    keepFolders(extraFolders.filter((x) => x !== f))
+    setAsking({
+      text: inside.length ? `Apagar a pasta "${f}"? Os ${inside.length} presets dela vão para "Sem pasta".` : `Apagar a pasta "${f}"?`,
+      confirm: 'Apagar pasta',
+      run: () => {
+        setPresets(presets.map((p) => (p.folder === f ? { ...p, folder: undefined } : p)))
+        keepFolders(extraFolders.filter((x) => x !== f))
+      },
+    })
   }
+  const removePreset = (p: Preset) =>
+    setAsking({ text: `Apagar o preset "${p.name}"? Isso não pode ser desfeito.`, confirm: 'Apagar preset', run: () => setPresets(presets.filter((x) => x.id !== p.id)) })
+  const finishRename = () => {
+    const r = renaming
+    setRenaming(undefined)
+    const name = r?.value.trim()
+    if (!r || !name) return
+    if (r.preset) setPresets(presets.map((p) => (p.id === r.preset ? { ...p, name } : p)))
+    else if (r.folder && name !== r.folder) {
+      if (folders.includes(name)) return notify(`Já existe uma pasta chamada "${name}".`)
+      setPresets(presets.map((p) => (p.folder === r.folder ? { ...p, folder: name } : p)))
+      keepFolders([...extraFolders.filter((x) => x !== r.folder), name])
+      if (closed.has(r.folder)) setClosed(new Set([...closed].filter((x) => x !== r.folder).concat(name)))
+    }
+  }
+  const renameInput = (
+    <input
+      className="preset-rename"
+      autoFocus
+      aria-label="Novo nome"
+      value={renaming?.value ?? ''}
+      onChange={(e) => setRenaming(renaming && { ...renaming, value: e.target.value })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finishRename()
+        else if (e.key === 'Escape') {
+          e.stopPropagation()
+          setRenaming(undefined)
+        }
+      }}
+      onBlur={finishRename}
+    />
+  )
+
+  const closeMenu = useCallback(() => setMenu(undefined), [])
 
   const moveTo = (id: string, folder: string) => setPresets(presets.map((p) => (p.id === id ? { ...p, folder: folder || undefined } : p)))
   const sel = presets.find((p) => p.id === selected)
@@ -252,8 +328,15 @@ export function PresetsPanel({
                 if (id) moveTo(id, folder)
               }}
             >
-              <div className="preset-folder-head">
-                <button
+              <div
+                className="preset-folder-head"
+                onContextMenu={(e) => {
+                  if (!folder) return
+                  e.preventDefault()
+                  setMenu({ x: e.clientX, y: e.clientY, folder })
+                }}
+              >
+                {renaming?.folder === folder && folder ? renameInput : <button
                   className="folder-toggle"
                   aria-label={folder ? 'Abrir ou fechar pasta' : 'Abrir ou fechar presets sem pasta'}
                   aria-expanded={open}
@@ -267,8 +350,8 @@ export function PresetsPanel({
                   <ChevronRight size={13} className={open ? 'turn' : ''} />
                   <Folder size={13} />
                   {folder ? <span data-no-tr>{folder}</span> : <span>Sem pasta</span>}
-                  <span className="quiet">{list.length}</span>
-                </button>
+                  <span className="quiet">{list.filter((p) => !isSeparator(p.name)).length}</span>
+                </button>}
                 {folder && (
                   <>
                     <button className="btn small icon" aria-label="Exportar pasta de presets" disabled={!list.length} onClick={() => void exportPresets(list, folder)}>
@@ -282,33 +365,81 @@ export function PresetsPanel({
               </div>
               {open && (
                 <div className="preset-tiles">
-                  {list.map((p) => (
-                    <div key={p.id} className={`preset-tile${p.id === selected ? ' sel' : ''}`} draggable onDragStart={(e) => e.dataTransfer.setData('text/x-preset', p.id)}>
-                      <button
+                  {sectionize(list).map((it) =>
+                    it.title !== undefined ? (
+                      <div key={it.key} className="preset-title" data-no-tr>
+                        {it.title}
+                      </div>
+                    ) : (
+                    <div
+                      key={it.p.id}
+                      className={`preset-tile${it.p.id === selected ? ' sel' : ''}`}
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData('text/x-preset', it.p.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        setMenu({ x: e.clientX, y: e.clientY, preset: it.p })
+                      }}
+                    >
+                      {renaming?.preset === it.p.id ? renameInput : <button
                         className="preset-apply"
                         aria-label="Aplicar o preset"
-                        onMouseEnter={() => onHover(p)}
-                        onFocus={() => onHover(p)}
+                        onMouseEnter={() => onHover(it.p)}
+                        onFocus={() => onHover(it.p)}
                         onBlur={() => onHover(undefined)}
                         onClick={() => {
-                          setSelected(p.id)
-                          onApply(p)
+                          setSelected(it.p.id)
+                          onApply(it.p)
                         }}
                       >
-                        <span data-no-tr>{p.name}</span>
-                        {p.source === 'lightroom' && <span className="lr-tag">LR</span>}
-                      </button>
-                      <button className="btn small icon" aria-label="Excluir preset" onClick={() => setPresets(presets.filter((x) => x.id !== p.id))}>
+                        <span data-no-tr>{it.p.name}</span>
+                        {it.p.source === 'lightroom' && <span className="lr-tag">LR</span>}
+                      </button>}
+                      <button className="btn small icon" aria-label="Excluir preset" onClick={() => removePreset(it.p)}>
                         <X size={12} />
                       </button>
                     </div>
-                  ))}
+                    ),
+                  )}
                   {!list.length && <span className="quiet small-note">Arraste presets para esta pasta.</span>}
                 </div>
               )}
             </div>
           )
         })}
+        {menu && (
+          <ContextMenu
+            x={menu.x}
+            y={menu.y}
+            label={menu.preset ? 'Opções do preset' : 'Opções da pasta'}
+            onClose={closeMenu}
+            items={
+              menu.preset
+                ? [
+                    { label: 'Aplicar', icon: <Check size={14} />, onClick: () => { setSelected(menu.preset!.id); onApply(menu.preset!) } },
+                    { label: 'Renomear', icon: <Pencil size={14} />, onClick: () => setRenaming({ preset: menu.preset!.id, value: menu.preset!.name }) },
+                    { label: 'Exportar (.xmp)', icon: <Download size={14} />, onClick: () => void exportPresets([menu.preset!]) },
+                    { label: 'Apagar', icon: <Trash2 size={14} />, danger: true, onClick: () => removePreset(menu.preset!) },
+                  ]
+                : [
+                    { label: 'Renomear pasta', icon: <Pencil size={14} />, onClick: () => setRenaming({ folder: menu.folder, value: menu.folder! }) },
+                    { label: 'Exportar pasta', icon: <Download size={14} />, onClick: () => void exportPresets(presets.filter((p) => p.folder === menu.folder), menu.folder) },
+                    { label: 'Apagar pasta', icon: <Trash2 size={14} />, danger: true, onClick: () => removeFolder(menu.folder!) },
+                  ]
+            }
+          />
+        )}
+        {asking && (
+          <ConfirmDialog
+            text={asking.text}
+            confirm={asking.confirm}
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              asking.run()
+              setAsking(undefined)
+            }}
+          />
+        )}
         {!presets.length && <span className="quiet">Nenhum preset ainda. Salve os ajustes desta foto, importe presets do Lightroom (vários de uma vez, ZIP ou pasta inteira) ou arraste os arquivos para cá.</span>}
       </div>
     </div>

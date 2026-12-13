@@ -12,6 +12,8 @@ import { MASK_TARGETS } from '../core/faceMask'
 import { LIQUIFY_MODES } from '../core/liquify'
 import { pickObject } from '../core/objectSelect'
 import { BoxOverlay } from './BoxOverlay'
+import { Splitter } from './Splitter'
+import { useAccordionLimit } from './useAccordion'
 import { FamilySection } from './FamilySection'
 import { updateSwaps } from '../core/family'
 import { saveBackground } from '../core/catalog'
@@ -72,6 +74,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [maskTool, setMaskToolState] = useState<MaskTarget>()
   const [bodyTool, setBodyToolState] = useState<LiquifyMode>()
   const [objectPick, setObjectPick] = useState(false)
+  const rightPanel = useRef<HTMLElement>(null)
   const [bodyBrush, setBodyBrush] = useState({ size: 60, strength: 50 })
   const [maskBrush, setMaskBrush] = useState({ size: 24, erase: false })
   const [filling, setFilling] = useState(false)
@@ -174,6 +177,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   )
   const asset = assets.find((a) => a.id === activeId) ?? strip[0]
   const adj = asset?.adjustments
+  useAccordionLimit(rightPanel, 2, !!adj)
 
   // Máscaras dos ajustes locais: só são redesenhadas quando a geometria muda
   // (mexer na exposição de um ajuste local não refaz a máscara).
@@ -695,7 +699,12 @@ export function EditorView({ api }: { api: CatalogApi }) {
   // Atalhos do editor.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (!asset || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      if (!asset) return
+      // ESC sempre desliga o pincel, mesmo com o foco num controle deslizante ou num botão.
+      const typing = e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button'].includes(e.target.type))
+      if (e.key !== 'Escape' && (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) return
+      if (e.key === 'Escape' && typing) return
+      if (e.key === 'Escape' && e.target instanceof HTMLElement && e.target !== document.body) e.target.blur()
       const k = e.key.toLowerCase()
       const mod = e.ctrlKey || e.metaKey
       if (mod && k === 'z' && !e.shiftKey) update(asset.id, undo)
@@ -722,7 +731,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
         // ESC desliga o pincel de manchas e solta a mancha selecionada.
         toggleSpotTool(false)
         setSpotId(undefined)
-      } else if (k === 'escape' && full) toggleFull(false)
+      } else if (k === 'escape' && localId) setLocalId(undefined)
+      else if (k === 'escape' && full) toggleFull(false)
       else if (k === 'escape' && lights) setLights(0)
       else if (k === 'escape' && compare !== 'off') setCompare('off')
       else if (k === '+' || k === '=') zoomBy(1)
@@ -832,6 +842,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
         </button>
         <div className="divider" />
       </aside>
+      <Splitter side="left" />
 
       {lights > 0 && <div className={`lights-out level-${lights}`} onClick={() => setLights(0)} aria-hidden="true" />}
       <main className={`main${full ? ' full-view' : ''}${lights ? ` lit lit-${lights}` : ''}`}>
@@ -1126,7 +1137,14 @@ export function EditorView({ api }: { api: CatalogApi }) {
           <label className="row quiet" style={{ whiteSpace: 'nowrap', padding: '0 4px' }}>
             <input type="checkbox" checked={onlyPicks} onChange={(e) => setOnlyPicks(e.target.checked)} /> Só escolhidas
           </label>
-          <div className="strip" aria-label="Tira do ensaio (Ctrl+clique para selecionar várias)">
+          <div
+            className="strip"
+            aria-label="Tira do ensaio (Ctrl+clique para selecionar várias)"
+            onWheel={(e) => {
+              // A roda do mouse (para cima e para baixo) corre a tira para os lados.
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY
+            }}
+          >
             {strip.map((a) => (
               <StripItem key={a.id} asset={a} active={a.id === asset.id} selected={selection.has(a.id)} onClick={(e) => clickStrip(a, e)} />
             ))}
@@ -1134,7 +1152,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
         </div>
       </main>
 
-      <aside className="glass panel side-r" aria-label="Ajustes">
+      <Splitter side="right" />
+      <aside ref={rightPanel} className="glass panel side-r" aria-label="Ajustes">
         {!simple && <Scopes data={scope} kind={scopeKind} onKind={setScopeKind} clip={clip} onClip={() => setClip((v) => !v)} />}
 
         <details className="section" open>
@@ -1341,9 +1360,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
         <h3>
           <Copy size={13} /> Copiar e sincronizar
         </h3>
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row" style={{ gap: 4 }}>
           {(Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).map((g) => (
-            <button key={g} className="chip" aria-pressed={syncGroups.includes(g)} onClick={() => setSyncGroups((s) => (s.includes(g) ? s.filter((x) => x !== g) : [...s, g]))}>
+            <button key={g} className="chip mini" aria-pressed={syncGroups.includes(g)} onClick={() => setSyncGroups((s) => (s.includes(g) ? s.filter((x) => x !== g) : [...s, g]))}>
               {GROUP_LABELS[g]}
             </button>
           ))}

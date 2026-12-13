@@ -12,6 +12,11 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "cancelar e não apagar": "Fecha a pergunta sem apagar nada.",
+  "confirmar exclusão": "Apaga de vez. Não dá para desfazer.",
+  "novo nome": "Escreva o novo nome e tecle Enter. ESC cancela.",
+  "largura do painel esquerdo": "Arraste para alargar ou estreitar o painel. Clique duplo volta ao tamanho padrão.",
+  "largura do painel direito": "Arraste para alargar ou estreitar o painel. Clique duplo volta ao tamanho padrão.",
   "ligar galeria neste computador": "Liga o servidor da galeria neste computador. Os clientes abrem pelo link enquanto o NORVA Pro estiver aberto.",
   "desligar galeria neste computador": "Desliga o servidor: os links param de funcionar até você ligar de novo.",
   "adicionar galeria já criada": "Escolha a pasta de uma galeria criada antes (com index.html) para entregar por este computador.",
@@ -450,6 +455,16 @@ export function shortcutOf(title: string | null): string | undefined {
   return title && title.length <= 24 && SHORTCUT.test(title) ? title : undefined
 }
 
+const CTX_HINTS: Record<string, string> = {
+  "aplicar": "Aplica este preset na foto.",
+  "renomear": "Muda o nome deste preset.",
+  "exportar .xmp": "Salva este preset em .xmp, que abre no Lightroom e no Camera Raw.",
+  "apagar": "Apaga este preset (pergunta antes).",
+  "renomear pasta": "Muda o nome desta pasta de presets.",
+  "exportar pasta": "Salva todos os presets desta pasta num ZIP com arquivos .xmp.",
+  "apagar pasta": "Apaga a pasta (pergunta antes). Os presets dela vão para Sem pasta."
+}
+
 export function hintFor(el: Element): string | undefined {
   const key = hintKey(labelOf(el))
   if (el.classList.contains('slider')) {
@@ -467,6 +482,7 @@ export function hintFor(el: Element): string | undefined {
     if (key.startsWith('editar workflow ')) return 'Abre o workflow para mudar o nome, o tema, a intensidade ou o preset.'
   }
   if (closestLabel(el, 'Tema do workflow')) return 'Usa o retoque deste tipo de trabalho como ponto de partida do workflow.'
+  if (el.closest('.ctx-menu') && CTX_HINTS[key]) return CTX_HINTS[key]
   if (el.closest('.family-cand')) return 'Usa os olhos abertos desta foto no lugar dos olhos fechados. A cor é igualada e a borda fica suave.'
   if (el.closest('.filter-grid')) return 'Passe o mouse para ver este filtro na foto; clique para aplicar. Ctrl+Z desfaz.'
   if (closestLabel(el, 'Temas de filtros')) return 'Mostra os filtros deste tema.'
