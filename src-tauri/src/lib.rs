@@ -306,6 +306,19 @@ async fn write_export(req: Request<'_>) -> Result<String, String> {
   Ok(target.to_string_lossy().into_owned())
 }
 
+/// Manda fotos para a Lixeira do sistema (dá para recuperar de lá). Só arquivos de foto.
+/// Devolve quantos foram para a lixeira.
+#[tauri::command]
+async fn trash_photos(paths: Vec<String>) -> Result<usize, String> {
+  let list: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).filter(|p| accepted(p) && p.is_file()).collect();
+  if list.is_empty() {
+    return Ok(0);
+  }
+  let n = list.len();
+  tauri::async_runtime::spawn_blocking(move || trash::delete_all(&list)).await.map_err(|e| e.to_string())?.map_err(|e| format!("não foi possível mandar para a Lixeira: {e}"))?;
+  Ok(n)
+}
+
 /// Abre uma pasta no gerenciador de arquivos do sistema (Explorer, Finder ou o do Linux).
 /// Só pastas que existem; nunca executa arquivos.
 #[tauri::command]
@@ -456,7 +469,7 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
     .manage(Camera::default())
-    .invoke_handler(tauri::generate_handler![open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
+    .invoke_handler(tauri::generate_handler![trash_photos, open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }

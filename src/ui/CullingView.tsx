@@ -1,9 +1,10 @@
-import { Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, Star, X } from 'lucide-react'
+import { Grid2x2, Maximize2, Columns2, LayoutDashboard, Trash2, ArrowDownUp, Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, Star, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
-import { analyzeMissingFaces, regroup } from '../core/catalog'
-import { pickFolders, scanPaths } from '../core/desktop'
+import { analyzeMissingFaces, regroup, removeAssets } from '../core/catalog'
+import { isDesktop, pickFolders, scanPaths, trashPhotos } from '../core/desktop'
+import { forgetThumbs } from './useThumb'
 import { matchMoved } from '../core/ingest'
 import { viewableBlob } from '../core/source'
 import { groupSizes, suggestFlag } from '../core/suggest'
@@ -93,6 +94,42 @@ function Cell({ asset, active, selected, missing, onClick, onOpen }: { asset: As
   )
 }
 
+/** Foto inteira (prévia grande) num painel, para comparar e pesquisar. */
+function PhotoPane({ asset, active, onClick }: { asset: AssetMeta; active?: boolean; onClick?: () => void }) {
+  const thumb = useThumb(asset.id)
+  const [full, setFull] = useState<string>()
+  useEffect(() => {
+    let url: string | undefined
+    let alive = true
+    setFull(undefined)
+    viewableBlob(asset, 1600).then((b) => {
+      if (!b || !alive) return
+      url = URL.createObjectURL(b)
+      setFull(url)
+    })
+    return () => {
+      alive = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [asset.id])
+  return (
+    <button className={`pane${active ? ' active' : ''}`} onClick={onClick} aria-label={asset.name}>
+      {(full ?? thumb) && <img src={full ?? thumb} alt="" />}
+      <span className="pane-name">
+        <span data-no-tr>{asset.name}</span>
+        <span className="stars-mini" aria-hidden="true">
+          {Array.from({ length: asset.rating }, (_, i) => (
+            <Star key={i} size={10} fill="currentColor" strokeWidth={0} />
+          ))}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+type LibView = 'grade' | 'lupa' | 'comparar' | 'pesquisa'
+type SortBy = 'captura' | 'nome' | 'estrelas' | 'nota' | 'tipo'
+
 function Loupe({ asset }: { asset: AssetMeta }) {
   const thumb = useThumb(asset.id)
   const [full, setFull] = useState<string>()
@@ -142,8 +179,12 @@ function Loupe({ asset }: { asset: AssetMeta }) {
 export function CullingView({ api }: { api: CatalogApi }) {
   const { assets, setAssets, activeId, setActiveId, selection, setSelection, update, updateMany, notify } = api
   const [filter, setFilter] = useState<Filter>('todas')
-  const [loupe, setLoupe] = useState(false)
+  const [view, setView] = useState<LibView>('grade')
+  const loupe = view === 'lupa'
+  const setLoupe = (f: (v: boolean) => boolean) => setView((v) => (f(v === 'lupa') ? 'lupa' : 'grade'))
   const [thumbSize, setThumbSize] = useState(180)
+  const [sortBy, setSortBy] = useState<SortBy>(() => (localStorage.getItem('lys:ordem') as SortBy) || 'captura')
+  const [removing, setRemoving] = useState<AssetMeta[]>()
   const [undoFlags, setUndoFlags] = useState<Map<string, Flag>>()
   const [clientOpen, setClientOpen] = useState(false)
   const [clientCode, setClientCode] = useState('')
@@ -181,9 +222,19 @@ export function CullingView({ api }: { api: CatalogApi }) {
       }
   }
   const visible = useMemo(
-    () => [...assets].sort((a, b) => a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)).filter((a) => matches(a, filter)),
+    () => {
+      const ext = (n: string) => n.split('.').pop()?.toLowerCase() ?? ''
+      const by: Record<SortBy, (a: AssetMeta, b: AssetMeta) => number> = {
+        captura: (a, b) => a.capturedAt - b.capturedAt,
+        nome: (a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }),
+        estrelas: (a, b) => b.rating - a.rating,
+        nota: (a, b) => (b.analysis?.score ?? 0) - (a.analysis?.score ?? 0),
+        tipo: (a, b) => ext(a.name).localeCompare(ext(b.name)),
+      }
+      return [...assets].sort((a, b) => by[sortBy](a, b) || a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)).filter((a) => matches(a, filter))
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [assets, filter, sizes],
+    [assets, filter, sizes, sortBy],
   )
   const counts = useMemo(
     () => Object.fromEntries(FILTERS.map(([id]) => [id, assets.filter((a) => matches(a, id)).length])) as Record<Filter, number>,
@@ -280,6 +331,11 @@ export function CullingView({ api }: { api: CatalogApi }) {
       else if (k === 'u') updateMany(targets(), (a) => ({ ...a, flag: 'none' }))
       else if (/^[0-5]$/.test(k)) setRating(Number(k))
       else if (k === ' ') setLoupe((v) => !v)
+      else if (k === 'g') setView('grade')
+      else if (k === 'c') setView('comparar')
+      else if (k === 'n') setView('pesquisa')
+      else if (k === 'delete' || k === 'backspace') askRemove()
+      else if (k === 'escape' && view !== 'grade') setView('grade')
       else if (k === 'enter' && active) api.go('editar')
       else return
       e.preventDefault()
@@ -287,6 +343,35 @@ export function CullingView({ api }: { api: CatalogApi }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  const compareWith = active ? (visible.find((a) => a.id !== active.id && selection.has(a.id)) ?? visible[visible.findIndex((a) => a.id === active.id) + 1] ?? visible.find((a) => a.id !== active.id)) : undefined
+  const surveyList = (selection.size > 1 ? visible.filter((a) => selection.has(a.id)) : active ? [active] : []).slice(0, 16)
+
+  function askRemove() {
+    const ids = selection.size ? selection : new Set(active ? [active.id] : [])
+    const list = assets.filter((a) => ids.has(a.id))
+    if (list.length) setRemoving(list)
+  }
+  async function doRemove(fromDisk: boolean) {
+    const list = removing ?? []
+    setRemoving(undefined)
+    if (fromDisk) {
+      try {
+        await trashPhotos(list.flatMap((a) => (a.path ? [a.path] : [])))
+      } catch (e) {
+        notify(String(e instanceof Error ? e.message : e))
+        return
+      }
+    }
+    const ids = new Set(list.map((a) => a.id))
+    await removeAssets([...ids])
+    forgetThumbs([...ids])
+    const next = visible.find((a) => !ids.has(a.id))
+    setAssets((prev) => regroup(prev.filter((a) => !ids.has(a.id))))
+    setSelection(new Set(next ? [next.id] : []))
+    setActiveId(next?.id)
+    notify(fromDisk ? `${list.length} ${list.length === 1 ? 'foto enviada' : 'fotos enviadas'} para a Lixeira.` : `${list.length} ${list.length === 1 ? 'foto removida' : 'fotos removidas'} do NORVA Pro.`)
+  }
 
   if (!assets.length)
     return (
@@ -329,10 +414,6 @@ export function CullingView({ api }: { api: CatalogApi }) {
             </button>
           ))}
           <div className="spacer" />
-          <label className="row quiet">
-            Tamanho
-            <input type="range" min={120} max={320} value={thumbSize} onChange={(e) => setThumbSize(Number(e.target.value))} aria-label="Tamanho das miniaturas" />
-          </label>
           {undoFlags && (
             <button className="btn" onClick={revertSuggestions}>
               Desfazer sugestões
@@ -376,8 +457,19 @@ export function CullingView({ api }: { api: CatalogApi }) {
             </div>
           </div>
         )}
-        {loupe && active ? (
+        {view === 'lupa' && active ? (
           <Loupe asset={active} />
+        ) : view === 'comparar' && active ? (
+          <div className="compare-panes">
+            <PhotoPane asset={active} active />
+            {compareWith ? <PhotoPane asset={compareWith} onClick={() => setActiveId(compareWith.id)} /> : <div className="empty">Selecione outra foto para comparar.</div>}
+          </div>
+        ) : view === 'pesquisa' && surveyList.length ? (
+          <div className="survey-panes" style={{ ['--cols' as string]: String(Math.ceil(Math.sqrt(surveyList.length))) }}>
+            {surveyList.map((a) => (
+              <PhotoPane key={a.id} asset={a} active={a.id === active?.id} onClick={() => setActiveId(a.id)} />
+            ))}
+          </div>
         ) : (
           <div className="grid" style={{ ['--thumb' as string]: `${thumbSize}px` }} role="grid" aria-label="Fotos">
             {visible.map((a) => (
@@ -386,7 +478,75 @@ export function CullingView({ api }: { api: CatalogApi }) {
             {!visible.length && <div className="empty">Nenhuma foto neste filtro.</div>}
           </div>
         )}
+        <div className="glass lib-footer" role="toolbar" aria-label="Exibição da biblioteca">
+          <div className="seg">
+            {(
+              [
+                ['grade', 'Grade da biblioteca', Grid2x2],
+                ['lupa', 'Foto ampliada', Maximize2],
+                ['comparar', 'Comparar duas fotos', Columns2],
+                ['pesquisa', 'Ver as selecionadas juntas', LayoutDashboard],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button key={id} className="seg-btn" aria-label={label} aria-pressed={view === id} onClick={() => setView(id)}>
+                <Icon size={15} strokeWidth={1.75} />
+              </button>
+            ))}
+          </div>
+          <label className="row quiet lib-sort">
+            <ArrowDownUp size={14} />
+            <select
+              aria-label="Ordenar fotos"
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value as SortBy)
+                localStorage.setItem('lys:ordem', e.target.value)
+              }}
+            >
+              <option value="captura">Hora da captura</option>
+              <option value="nome">Nome do arquivo</option>
+              <option value="estrelas">Estrelas</option>
+              <option value="nota">Nota da IA</option>
+              <option value="tipo">Tipo do arquivo</option>
+            </select>
+          </label>
+          <span className="quiet lib-count">
+            {selection.size > 1 ? `${selection.size} selecionadas de ${visible.length}` : `${visible.length} ${visible.length === 1 ? 'foto' : 'fotos'}`}
+          </span>
+          <span className="spacer" />
+          <button className="btn small" aria-label="Remover fotos" disabled={!active} onClick={askRemove}>
+            <Trash2 size={14} /> Remover
+          </button>
+          {view === 'grade' && (
+            <input className="lib-size" type="range" min={120} max={320} value={thumbSize} onChange={(e) => setThumbSize(Number(e.target.value))} aria-label="Tamanho das miniaturas" />
+          )}
+        </div>
       </main>
+      {removing && (
+        <div className="help-back" onClick={() => setRemoving(undefined)}>
+          <div className="glass help remove-box" role="dialog" aria-label="Remover fotos" onClick={(e) => e.stopPropagation()}>
+            <h2>
+              <Trash2 size={17} /> {removing.length === 1 ? 'Remover 1 foto' : `Remover ${removing.length} fotos`}
+            </h2>
+            <p className="quiet">Escolha se a foto sai só do NORVA Pro ou também do disco.</p>
+            <div className="remove-opts">
+              <button className="btn wide" aria-label="Remover só do NORVA Pro" onClick={() => void doRemove(false)}>
+                Remover do NORVA Pro
+                <span className="quiet">O arquivo continua na pasta, intacto. Ajustes desta foto se perdem.</span>
+              </button>
+              {isDesktop() && removing.some((a) => a.path) && (
+                <button className="btn wide warn" aria-label="Apagar do disco" onClick={() => void doRemove(true)}>
+                  Apagar do disco
+                  <span className="quiet">Manda o arquivo original para a Lixeira do sistema (dá para recuperar de lá) e tira do NORVA Pro.</span>
+                </button>
+              )}
+              <button className="btn wide" aria-label="Cancelar remoção" onClick={() => setRemoving(undefined)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <aside className="glass panel side-r" aria-label="Análise da foto">
         {active && (

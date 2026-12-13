@@ -15,6 +15,8 @@ const KEYS: [string, string][] = [
   ['0 a 5', 'estrelas (Selecionar)'],
   ['Setas', 'foto anterior e próxima'],
   ['Enter', 'abrir no editor'],
+  ['G / Espaço / C / N', 'grade, foto ampliada, comparar, selecionadas juntas (Selecionar)'],
+  ['Delete', 'remover do NORVA Pro ou apagar do disco (pergunta antes)'],
   ['+ / -', 'aumentar e diminuir o zoom'],
   ['Rodinha do mouse', 'zoom em volta do cursor'],
   ['Z', 'alternar entre 100% e ajustar à tela'],

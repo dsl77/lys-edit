@@ -507,3 +507,25 @@ input[type=range]:disabled { cursor: default; }
 .rename-field { gap: 6px; }
 .inline-field { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--quiet); }
 .rename-example b { color: var(--accent); font-weight: 600; }
+
+/* Biblioteca: rodapé de exibição, comparar, pesquisa e remover */
+.lib-footer { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 14px; flex-wrap: wrap; }
+.lib-footer .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: rgba(17,23,25,.6); border: 1px solid var(--line); }
+.lib-footer .seg-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 28px; border-radius: 7px; border: 0; background: transparent; color: var(--quiet); cursor: pointer; }
+.lib-footer .seg-btn:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.lib-footer .seg-btn[aria-pressed='true'] { background: #12353b; color: var(--accent); box-shadow: inset 0 0 0 1px rgba(168,240,208,.35); }
+.lib-sort select { padding: 4px 8px; }
+.lib-count { font-size: 12px; }
+.lib-size { width: 140px; }
+.compare-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.survey-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); grid-auto-rows: 1fr; gap: 10px; }
+.pane { position: relative; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 12px 12px 34px; border-radius: var(--radius); background: var(--neutral); border: 2px solid var(--line); cursor: pointer; overflow: hidden; }
+.pane.active { border-color: var(--accent); }
+.pane img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.pane-name { position: absolute; left: 10px; right: 10px; bottom: 8px; display: flex; justify-content: space-between; font-size: 12px; color: var(--text); }
+.pane-name .stars-mini { color: #ffd27a; display: inline-flex; gap: 1px; }
+.remove-box { max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
+.remove-box h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.remove-opts { display: flex; flex-direction: column; gap: 8px; }
+.remove-opts .btn { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; text-align: left; height: auto; white-space: normal; width: 100%; }
+.remove-opts .btn .quiet { font-weight: 400; font-size: 12px; }

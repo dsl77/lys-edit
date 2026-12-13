@@ -142,3 +142,8 @@ export async function onCameraEvents(cb: (e: CameraEvent) => void): Promise<() =
 export async function openFolder(path: string): Promise<void> {
   await (await core()).invoke('open_folder', { path })
 }
+
+/** Manda os arquivos para a Lixeira do sistema (recuperáveis). Devolve quantos foram. */
+export async function trashPhotos(paths: string[]): Promise<number> {
+  return (await core()).invoke<number>('trash_photos', { paths })
+}
