@@ -12,6 +12,7 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "importar catálogo do lightroom": "Traz um catálogo do Lightroom Classic: as fotos continuam nas pastas e chegam com estrelas, escolhidas/rejeitadas e ajustes de revelação. Coleções viram projetos. O catálogo só é lido, nunca alterado.",
   "todas as fotos": "Mostra todas as fotos do catálogo, de todos os projetos e pastas.",
   "criar projeto": "Cria um projeto para um trabalho (ensaio, casamento, evento). As fotos selecionadas podem entrar nele já na criação.",
   "nome do projeto": "Nome do trabalho, como aparece na lista de projetos.",

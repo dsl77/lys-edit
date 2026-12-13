@@ -150,6 +150,23 @@ export async function findAdobeProfile(make: string, model: string): Promise<Arr
   return buf && buf.byteLength > 0 ? (buf as ArrayBuffer) : undefined
 }
 
+export interface LrCatalogData {
+  images: { path: string; rating: number; pick: number; develop?: string | null; collections: string[] }[]
+  collections: string[]
+}
+
+/** Escolhe um catálogo do Lightroom Classic (.lrcat). */
+export async function pickLrcat(): Promise<string | undefined> {
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const r = await open({ multiple: false, title: 'Escolha o catálogo do Lightroom', filters: [{ name: 'Catálogo do Lightroom', extensions: ['lrcat'] }] })
+  return typeof r === 'string' ? r : undefined
+}
+
+/** Lê o catálogo só para consulta (nada é gravado nele nem ao lado dele). */
+export async function readLrcat(path: string): Promise<LrCatalogData> {
+  return (await core()).invoke<LrCatalogData>('lrcat_read', { path })
+}
+
 /** Manda os arquivos para a Lixeira do sistema (recuperáveis). Devolve quantos foram. */
 export async function trashPhotos(paths: string[]): Promise<number> {
   return (await core()).invoke<number>('trash_photos', { paths })

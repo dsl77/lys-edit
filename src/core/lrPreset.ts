@@ -178,6 +178,34 @@ export function parseLrTemplate(text: string, fileName = 'Preset'): Omit<Preset,
   return { name: title || fileName.replace(/\.[^.]+$/, ''), adjustments, lr: s, source: 'lightroom' }
 }
 
+/**
+ * Ajustes de revelação guardados no catálogo do Lightroom (a mesma tabela Lua do .lrtemplate,
+ * só que direto: "s = { Exposure2012 = 0.5, ... }"). Inclui o corte, quando houver.
+ */
+export function developToAdjustments(text: string): Partial<Adjustments> {
+  const s: Record<string, string> = {}
+  for (const m of text.matchAll(/(ToneCurvePV2012(?:Red|Green|Blue)?)\s*=\s*\{([^}]*)\}/g)) s[m[1]] = m[2]
+  for (const m of text.matchAll(/([A-Za-z][A-Za-z0-9]*)\s*=\s*(-?\d+(?:\.\d+)?(?:e-?\d+)?|true|false|"(?:[^"\\]|\\.)*")/g)) {
+    if (!(m[1] in s)) s[m[1]] = m[2].replace(/^"|"$/g, '')
+  }
+  const out = settingsToAdjustments(s).adjustments
+  const n = (k: string) => (s[k] !== undefined ? Number(s[k]) : undefined)
+  const l = n('CropLeft')
+  const t = n('CropTop')
+  const r = n('CropRight')
+  const b = n('CropBottom')
+  if (s.HasCrop === 'true' && l !== undefined && t !== undefined && r !== undefined && b !== undefined && r > l && b > t) {
+    out.cropX = clamp(l, 0, 1)
+    out.cropY = clamp(t, 0, 1)
+    out.cropW = clamp(r - l, 0.02, 1)
+    out.cropH = clamp(b - t, 0.02, 1)
+    out.cropAspect = 'livre'
+    const ang = n('CropAngle')
+    if (ang) out.angle = clamp(ang, -45, 45)
+  }
+  return out
+}
+
 /** Escolhe o leitor pela extensão. Aceita também o .xmp exportado pelo próprio NORVA Pro. */
 export function parsePresetFile(name: string, text: string): Omit<Preset, 'id'> {
   const ext = name.split('.').pop()?.toLowerCase()

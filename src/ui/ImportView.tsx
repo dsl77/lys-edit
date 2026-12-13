@@ -2,7 +2,8 @@ import { Aperture, ArrowRight, Camera, FolderOpen, FolderPlus, HardDriveDownload
 import { useEffect, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { clearCatalog, importFiles, mergeImported, SUPPORTED_TYPES, type ImportItem, type ImportProgress } from '../core/catalog'
-import { cameraList, isDesktop, onDropPaths, pickFolder, pickFolders, pickPhotos, scanPaths, type CameraItem } from '../core/desktop'
+import { cameraList, isDesktop, onDropPaths, pickFolder, pickFolders, pickLrcat, pickPhotos, scanPaths, type CameraItem } from '../core/desktop'
+import { importLrcat } from '../core/lrcatImport'
 import { connectCamera, disconnectCamera, loadCameraPrefs, saveCameraPrefs, shootCamera, useCamera, type CameraPrefs } from '../core/tether'
 import { subfolderFor } from '../core/ingest'
 import { RAW_EXTENSIONS } from '../core/raw'
@@ -85,6 +86,27 @@ export function ImportView({ api }: { api: CatalogApi }) {
     setProgress(undefined)
   }
 
+  // Catálogo do Lightroom Classic: fotos no lugar, com estrelas, marcações, ajustes e coleções.
+  const runLrcat = async () => {
+    if (!desktop) return api.notify('A importação do catálogo do Lightroom (.lrcat) funciona no app de computador do NORVA Pro, que lê as fotos direto das suas pastas.')
+    const path = await pickLrcat()
+    if (!path || busy) return
+    setBusy(true)
+    try {
+      const r = await importLrcat(path, api.assets, setProgress)
+      api.setAssets((prev) => mergeImported(prev, r.assets))
+      if (!api.activeId && r.assets[0]) api.setActiveId(r.assets[0].id)
+      const parts = [`${r.added} de ${r.total} fotos do Lightroom importadas com estrelas, marcações e ajustes`]
+      if (r.missing) parts.push(`${r.missing} ${r.missing === 1 ? 'não está' : 'não estão'} mais no disco`)
+      if (r.projects) parts.push(`${r.projects} ${r.projects === 1 ? 'coleção virou projeto' : 'coleções viraram projetos'}`)
+      api.notify(parts.join('; ') + '.')
+    } catch (e) {
+      api.notify(`Não foi possível ler o catálogo: ${e instanceof Error ? e.message : String(e)}. Se o Lightroom estiver aberto, feche-o e tente de novo.`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const pct = progress ? Math.round((progress.done / Math.max(1, progress.total)) * 100) : 0
 
   return (
@@ -138,6 +160,9 @@ export function ImportView({ api }: { api: CatalogApi }) {
             </>
           )}
         </div>
+        <button className="btn small" disabled={busy} onClick={() => void runLrcat()}>
+          <Library size={15} /> Importar catálogo do Lightroom (.lrcat)
+        </button>
         <div className="formats" aria-label="Formatos aceitos">
           {['Canon CR2/CR3', 'Nikon NEF', 'Sony ARW', 'Fujifilm RAF', 'Panasonic RW2', 'Olympus ORF', 'Pentax PEF', 'Leica', 'Hasselblad', 'Phase One', 'DNG', 'JPEG', 'PNG', 'WebP', 'AVIF'].map((f) => (
             <span key={f}>{f}</span>

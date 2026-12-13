@@ -1208,5 +1208,8 @@
  "Mostra as fotos deste projeto. Arraste fotos da grade para cá para incluir; clique duplo renomeia.": "Shows this project's photos. Drag photos from the grid here to add them; double-click renames.",
  "Mostra só as fotos que estão nesta pasta do computador.": "Shows only the photos in this computer folder.",
  "Abre o workflow para mudar o nome, o tema, a intensidade ou o preset.": "Opens the workflow to change its name, theme, strength or preset.",
- "Usa o retoque deste tipo de trabalho como ponto de partida do workflow.": "Uses this kind of job's retouching as the workflow's starting point."
+ "Usa o retoque deste tipo de trabalho como ponto de partida do workflow.": "Uses this kind of job's retouching as the workflow's starting point.",
+ "Importar catálogo do Lightroom (.lrcat)": "Import Lightroom catalog (.lrcat)",
+ "Traz um catálogo do Lightroom Classic: as fotos continuam nas pastas e chegam com estrelas, escolhidas/rejeitadas e ajustes de revelação. Coleções viram projetos. O catálogo só é lido, nunca alterado.": "Brings in a Lightroom Classic catalog: photos stay in their folders and arrive with stars, picks/rejects and develop settings. Collections become projects. The catalog is only read, never changed.",
+ "A importação do catálogo do Lightroom (.lrcat) funciona no app de computador do NORVA Pro, que lê as fotos direto das suas pastas.": "Lightroom catalog (.lrcat) import works in the NORVA Pro desktop app, which reads photos straight from your folders."
 }

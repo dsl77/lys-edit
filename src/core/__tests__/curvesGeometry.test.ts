@@ -67,3 +67,16 @@ describe('presets com os ajustes novos', () => {
     expect(parseLrTemplate(t).adjustments.curve).toEqual([0, 30, 255, 240])
   })
 })
+
+import { developToAdjustments } from '../lrPreset'
+describe('catálogo do Lightroom', () => {
+  it('revelação com corte e curva', () => {
+    const a = developToAdjustments('s = { Exposure2012 = 0.5, HasCrop = true, CropLeft = 0.1, CropTop = 0.2, CropRight = 0.9, CropBottom = 0.8, CropAngle = 2.5, ToneCurvePV2012 = { 0, 20, 255, 255, }, }')
+    expect(a.exposure).toBe(0.5)
+    expect(a.cropX).toBeCloseTo(0.1)
+    expect(a.cropW).toBeCloseTo(0.8)
+    expect(a.cropH).toBeCloseTo(0.6)
+    expect(a.angle).toBe(2.5)
+    expect(a.curve).toEqual([0, 20, 255, 255])
+  })
+})

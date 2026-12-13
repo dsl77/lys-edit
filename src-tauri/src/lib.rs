@@ -336,6 +336,17 @@ async fn open_folder(path: String) -> Result<(), String> {
   cmd.arg(&p).spawn().map(|_| ()).map_err(|e| format!("não foi possível abrir a pasta: {e}"))
 }
 
+mod lrcat;
+
+/// Lê um catálogo do Lightroom Classic (.lrcat): fotos, estrelas, marcações, revelação e coleções.
+#[tauri::command]
+async fn lrcat_read(path: String) -> Result<lrcat::LrCatalog, String> {
+  if !path.to_ascii_lowercase().ends_with(".lrcat") {
+    return Err("escolha um arquivo .lrcat".into());
+  }
+  tauri::async_runtime::spawn_blocking(move || lrcat::read(&path)).await.map_err(|e| e.to_string())?
+}
+
 /// Pastas onde o Adobe Camera Raw / Lightroom instala os perfis de câmera.
 fn adobe_profile_dirs() -> Vec<PathBuf> {
   #[allow(unused_mut)]
@@ -548,7 +559,7 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
     .manage(Camera::default())
-    .invoke_handler(tauri::generate_handler![find_adobe_profile, trash_photos, open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
+    .invoke_handler(tauri::generate_handler![lrcat_read, find_adobe_profile, trash_photos, open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }
