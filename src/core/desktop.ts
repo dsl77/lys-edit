@@ -70,6 +70,7 @@ export async function desktopFolderSink(): Promise<ExportSink | undefined> {
   const { invoke } = await core()
   return {
     label: `pasta "${nameOf(dir)}"`,
+    dir,
     async write(name, data) {
       await invoke('write_export', new Uint8Array(await data.arrayBuffer()), {
         headers: { 'x-dir': encodeURIComponent(dir), 'x-name': encodeURIComponent(name) },
@@ -135,4 +136,9 @@ export async function cameraStop(): Promise<void> {
 export async function onCameraEvents(cb: (e: CameraEvent) => void): Promise<() => void> {
   const { listen } = await import('@tauri-apps/api/event')
   return listen<CameraEvent>('lys://camera', (e) => cb(e.payload))
+}
+
+/** Abre a pasta no Explorer/Finder. */
+export async function openFolder(path: string): Promise<void> {
+  await (await core()).invoke('open_folder', { path })
 }

@@ -10,6 +10,14 @@ export interface ExportSettings {
   quality: number // 1..100
   longEdge: number // 0 = tamanho original
   nameTemplate: string // tokens: {nome} {seq} {data} {estrelas}
+  /** Como renomear: nome original, texto + número original, texto + sequência, data + nome, ou o modelo acima. */
+  renameMode?: RenameMode
+  /** Texto personalizado usado nos modos com texto (ex.: DS). */
+  customText?: string
+  /** Primeiro número da sequência. */
+  startNumber?: number
+  /** Extensão em minúsculas (.jpg) ou maiúsculas (.JPG). */
+  extCase?: 'min' | 'mai'
   watermark: string // vazio = sem marca d'água
   watermarkOpacity: number // 0..100
   /** Perfil de cor do arquivo: sRGB (padrão, web e laboratórios) ou Display P3 (gamut maior). */
@@ -22,6 +30,16 @@ export interface ExportSettings {
   watermarkLogo?: ImageBitmap
 }
 
+export type RenameMode = 'original' | 'texto-original' | 'texto-seq' | 'data-nome' | 'modelo'
+
+export const RENAME_MODES: { id: RenameMode; label: string }[] = [
+  { id: 'texto-original', label: 'Texto personalizado - Número do arquivo original' },
+  { id: 'texto-seq', label: 'Texto personalizado - Sequência' },
+  { id: 'original', label: 'Nome do arquivo original' },
+  { id: 'data-nome', label: 'Data - Nome do arquivo original' },
+  { id: 'modelo', label: 'Modelo livre (com {nome}, {seq}, {data}, {estrelas})' },
+]
+
 export type WatermarkMode = 'canto' | 'centro' | 'mosaico'
 
 export const DEFAULT_EXPORT: ExportSettings = {
@@ -29,28 +47,51 @@ export const DEFAULT_EXPORT: ExportSettings = {
   quality: 90,
   longEdge: 0,
   nameTemplate: '{nome}',
+  renameMode: 'original',
+  extCase: 'min',
+  startNumber: 1,
   watermark: '',
   watermarkOpacity: 40,
 }
 
 const EXT: Record<ExportFormat, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 
-/** Monta o nome de saída a partir do modelo; garante nome único e seguro. */
-export function buildFileName(template: string, asset: Pick<AssetMeta, 'name' | 'capturedAt' | 'rating'>, seq: number, format: ExportFormat, used: Set<string>): string {
+/** Número no fim do nome original (IMG_7007 → 7007); vazio se não houver. */
+export const originalNumber = (name: string) => name.replace(/\.[^.]+$/, '').match(/(\d+)\D*$/)?.[1] ?? ''
+
+/** Monta o nome de saída conforme o modo de renomear; garante nome único e seguro. */
+export function buildFileName(
+  template: string,
+  asset: Pick<AssetMeta, 'name' | 'capturedAt' | 'rating'>,
+  seq: number,
+  format: ExportFormat,
+  used: Set<string>,
+  opts: Pick<ExportSettings, 'renameMode' | 'customText' | 'startNumber' | 'extCase'> = {},
+): string {
   const base = asset.name.replace(/\.[^.]+$/, '')
   const d = new Date(asset.capturedAt)
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  let name = (template || '{nome}')
-    .replaceAll('{nome}', base)
-    .replaceAll('{seq}', String(seq).padStart(4, '0'))
-    .replaceAll('{data}', date)
-    .replaceAll('{estrelas}', String(asset.rating))
-    .replace(/[\\/:*?"<>|]+/g, '_')
-    .trim()
+  const n = (opts.startNumber ?? 1) + seq - 1
+  const num = String(Math.max(0, n)).padStart(4, '0')
+  const text = (opts.customText ?? '').trim()
+  const joined = (a: string, b: string) => (a && b ? `${a}-${b}` : a || b)
+  const mode = opts.renameMode ?? 'modelo'
+  let name =
+    mode === 'original'
+      ? base
+      : mode === 'texto-original'
+        ? joined(text, originalNumber(asset.name) || num)
+        : mode === 'texto-seq'
+          ? joined(text, num)
+          : mode === 'data-nome'
+            ? joined(date, base)
+            : (template || '{nome}').replaceAll('{nome}', base).replaceAll('{seq}', num).replaceAll('{data}', date).replaceAll('{estrelas}', String(asset.rating))
+  name = name.replace(/[\\/:*?"<>|]+/g, '_').trim()
   if (!name) name = base
-  let candidate = `${name}.${EXT[format]}`
-  let n = 2
-  while (used.has(candidate.toLowerCase())) candidate = `${name}-${n++}.${EXT[format]}`
+  const ext = opts.extCase === 'mai' ? EXT[format].toUpperCase() : EXT[format]
+  let candidate = `${name}.${ext}`
+  let k = 2
+  while (used.has(candidate.toLowerCase())) candidate = `${name}-${k++}.${ext}`
   used.add(candidate.toLowerCase())
   return candidate
 }
@@ -119,7 +160,7 @@ export class ExportJob {
           ctx.drawImage(canvas, 0, 0, final.width, final.height)
           if (settings.watermark.trim() || settings.watermarkLogo) drawWatermark(ctx, final.width, final.height, settings)
           const result = await final.convertToBlob({ type: settings.format, quality: settings.quality / 100 })
-          await sink.write(buildFileName(settings.nameTemplate, asset, i + 1, settings.format, used), result, asset)
+          await sink.write(buildFileName(settings.nameTemplate, asset, i + 1, settings.format, used, settings), result, asset)
           files++
           if (i % 5 === 0 || i === assets.length - 1) {
             const prev = await scaledPreview(final)
@@ -147,6 +188,8 @@ export class ExportJob {
 /** Destino da exportação: uma pasta do computador ou arquivos ZIP baixados em partes. */
 export interface ExportSink {
   label: string
+  /** Desktop: pasta de destino no disco (para o botão "Abrir pasta de destino"). */
+  dir?: string
   write(name: string, data: Blob, asset?: AssetMeta): Promise<void>
   close(): Promise<void>
 }

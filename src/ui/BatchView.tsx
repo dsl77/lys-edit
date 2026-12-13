@@ -1,13 +1,13 @@
-import { Bookmark, Check, Download, FileArchive, FolderDown, Globe, Images, Sparkles, Star, User } from 'lucide-react'
+import { FolderOpen, Bookmark, Check, Download, FileArchive, FolderDown, Globe, Images, Sparkles, Star, User } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { applyPartial } from '../core/adjustments'
-import { canWriteToFolder, DEFAULT_EXPORT, ExportJob, folderSink, formatDuration, zipSink, type ExportSettings, type JobState } from '../core/exporter'
+import { buildFileName, RENAME_MODES, type RenameMode, canWriteToFolder, DEFAULT_EXPORT, ExportJob, folderSink, formatDuration, zipSink, type ExportSettings, type JobState } from '../core/exporter'
 import { pushHistory } from '../core/history'
 import { useThumb } from './useThumb'
 import { AutoEditSection } from './AutoEditSection'
 import { GallerySection } from './GallerySection'
-import { desktopFolderSink, isDesktop } from '../core/desktop'
+import { desktopFolderSink, isDesktop, openFolder } from '../core/desktop'
 import { groupPeople, loadBook, type PeopleBook } from '../core/people'
 import { loadStrictness } from './PeopleView'
 
@@ -59,13 +59,17 @@ export function BatchView({ api }: { api: CatalogApi }) {
   const [minStars, setMinStars] = useState(3)
   const [settings, setSettings] = useState<ExportSettings>(() => {
     try {
-      return { ...DEFAULT_EXPORT, ...JSON.parse(localStorage.getItem('lys:exportacao') ?? '{}') }
+      const saved = JSON.parse(localStorage.getItem('lys:exportacao') ?? '{}')
+      // Quem já usava um modelo de nome continua com ele.
+      if (!saved.renameMode && saved.nameTemplate && saved.nameTemplate !== '{nome}') saved.renameMode = 'modelo'
+      return { ...DEFAULT_EXPORT, ...saved }
     } catch {
       return DEFAULT_EXPORT
     }
   })
   const [job, setJob] = useState<JobState>()
   const [destination, setDestination] = useState<string>()
+  const [destDir, setDestDir] = useState<string>()
   const jobRef = useRef<ExportJob | null>(null)
   const [presetId, setPresetId] = useState<string>('')
   const [step, setStepState] = useState<Step>(() => (localStorage.getItem('lys:lote-aba') as Step) || 'auto')
@@ -112,6 +116,7 @@ export function BatchView({ api }: { api: CatalogApi }) {
     }
     if (!sink) return
     setDestination(sink.label)
+    setDestDir(sink.dir)
     const j = new ExportJob()
     jobRef.current = j
     const { files } = await j.run(targets, settings, sink, setJob)
@@ -120,6 +125,8 @@ export function BatchView({ api }: { api: CatalogApi }) {
   }
 
   const running = job && (job.status === 'rodando' || job.status === 'pausado')
+  const renameMode: RenameMode = settings.renameMode ?? 'modelo'
+  const example = buildFileName(settings.nameTemplate, targets[0] ?? { name: 'IMG_7007.CR3', capturedAt: Date.now(), rating: 0 }, 1, settings.format, new Set(), settings)
   const pct = job ? Math.round((job.done / Math.max(1, job.total)) * 100) : 0
 
   const scopes: { id: Scope; label: string; count?: number; desc: string }[] = [
@@ -245,6 +252,11 @@ export function BatchView({ api }: { api: CatalogApi }) {
                       Cancelar
                     </button>
                   )}
+                  {!running && destDir && job.done > 0 && (
+                    <button className="btn primary" onClick={() => openFolder(destDir).catch((e) => notify(String(e)))}>
+                      <FolderOpen size={15} /> Abrir pasta de destino
+                    </button>
+                  )}
                   {!running && (
                     <button className="btn" onClick={() => setJob(undefined)}>
                       Novo lote
@@ -345,7 +357,7 @@ export function BatchView({ api }: { api: CatalogApi }) {
                 <div className="row">
                   <input id="edge" type="number" min={0} step={100} value={settings.longEdge} onChange={(e) => set('longEdge', Math.max(0, Number(e.target.value)))} style={{ width: 120 }} />
                   {[0, 1080, 2048, 3000].map((n) => (
-                    <button key={n} className="chip" aria-pressed={settings.longEdge === n} onClick={() => set('longEdge', n)}>
+                    <button key={n} className="chip" aria-label={n ? `Lado maior ${n} px` : "Lado maior original"} aria-pressed={settings.longEdge === n} onClick={() => set('longEdge', n)}>
                       {n ? `${n}` : 'Original'}
                     </button>
                   ))}
@@ -354,10 +366,46 @@ export function BatchView({ api }: { api: CatalogApi }) {
               <div className="divider" />
               <h3>Nome e marca</h3>
               <div className="form-grid">
-                <div className="field">
-                  <label htmlFor="name">Nome dos arquivos</label>
-                  <input id="name" type="text" value={settings.nameTemplate} onChange={(e) => set('nameTemplate', e.target.value)} />
-                  <span className="quiet">Use {'{nome}'}, {'{seq}'}, {'{data}'} e {'{estrelas}'}. Ex.: casamento-{'{seq}'}</span>
+                <div className="field rename-field">
+                  <label htmlFor="rename">Renomear para</label>
+                  <select id="rename" value={renameMode} onChange={(e) => set('renameMode', e.target.value as RenameMode)}>
+                    {RENAME_MODES.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  {(renameMode === 'texto-original' || renameMode === 'texto-seq') && (
+                    <>
+                      <label htmlFor="rename-text">Texto personalizado</label>
+                      <input id="rename-text" type="text" placeholder="Ex.: DS" value={settings.customText ?? ''} onChange={(e) => set('customText', e.target.value)} />
+                    </>
+                  )}
+                  {renameMode === 'modelo' && (
+                    <>
+                      <label htmlFor="name">Modelo do nome</label>
+                      <input id="name" type="text" value={settings.nameTemplate} onChange={(e) => set('nameTemplate', e.target.value)} />
+                      <span className="quiet">Use {'{nome}'}, {'{seq}'}, {'{data}'} e {'{estrelas}'}. Ex.: casamento-{'{seq}'}</span>
+                    </>
+                  )}
+                  <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+                    {renameMode !== 'original' && renameMode !== 'data-nome' && (
+                      <label className="inline-field">
+                        Número inicial
+                        <input type="number" aria-label="Número inicial" min={0} value={settings.startNumber ?? 1} onChange={(e) => set('startNumber', Math.max(0, Math.round(Number(e.target.value) || 0)))} style={{ width: 90 }} />
+                      </label>
+                    )}
+                    <label className="inline-field">
+                      Extensões
+                      <select aria-label="Extensões" value={settings.extCase ?? 'min'} onChange={(e) => set('extCase', e.target.value as 'min' | 'mai')}>
+                        <option value="min">Minúsculas (.jpg)</option>
+                        <option value="mai">Maiúsculas (.JPG)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <span className="quiet rename-example">
+                    Exemplo: <b data-no-tr>{example}</b>
+                  </span>
                 </div>
                 <div className="field">
                   <label htmlFor="wm">Marca d'água (texto)</label>

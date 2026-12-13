@@ -137,6 +137,12 @@ describe('exportação', () => {
     expect(buildFileName('{nome}_{estrelas}', a, 2, 'image/png', used)).toBe('IMG_0001_4-2.png')
     expect(buildFileName('{data}', a, 1, 'image/webp', used)).toBe('2026-12-11.webp')
     expect(buildFileName('a/b:c', a, 1, 'image/jpeg', used)).toBe('a_b_c.jpg')
+    // Renomear como no exemplo pedido: texto + número do arquivo original, extensão em minúsculas/maiúsculas.
+    const b = { ...a, name: '_K8A7007.CR3' }
+    expect(buildFileName('', b, 1, 'image/jpeg', new Set(), { renameMode: 'texto-original', customText: 'DS' })).toBe('DS-7007.jpg')
+    expect(buildFileName('', b, 3, 'image/jpeg', new Set(), { renameMode: 'texto-seq', customText: 'Ana', startNumber: 10, extCase: 'mai' })).toBe('Ana-0012.JPG')
+    expect(buildFileName('', b, 1, 'image/jpeg', new Set(), { renameMode: 'original' })).toBe('_K8A7007.jpg')
+    expect(buildFileName('', { ...b, name: 'foto.jpg' }, 5, 'image/jpeg', new Set(), { renameMode: 'texto-original', customText: 'DS' })).toBe('DS-0005.jpg')
   })
   it('estima o tempo restante pela média recente', () => {
     expect(estimateRemaining([], 10)).toBe(0)

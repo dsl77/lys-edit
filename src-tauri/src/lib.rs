@@ -306,6 +306,23 @@ async fn write_export(req: Request<'_>) -> Result<String, String> {
   Ok(target.to_string_lossy().into_owned())
 }
 
+/// Abre uma pasta no gerenciador de arquivos do sistema (Explorer, Finder ou o do Linux).
+/// Só pastas que existem; nunca executa arquivos.
+#[tauri::command]
+async fn open_folder(path: String) -> Result<(), String> {
+  let p = PathBuf::from(&path);
+  if !p.is_dir() {
+    return Err("pasta não encontrada".into());
+  }
+  #[cfg(target_os = "windows")]
+  let mut cmd = std::process::Command::new("explorer");
+  #[cfg(target_os = "macos")]
+  let mut cmd = std::process::Command::new("open");
+  #[cfg(all(unix, not(target_os = "macos")))]
+  let mut cmd = std::process::Command::new("xdg-open");
+  cmd.arg(&p).spawn().map(|_| ()).map_err(|e| format!("não foi possível abrir a pasta: {e}"))
+}
+
 /// Cabeçalhos HTTP só levam ASCII: nomes com acento chegam codificados (encodeURIComponent).
 fn percent_decode(s: &str) -> String {
   let b = s.as_bytes();
@@ -439,7 +456,7 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
     .manage(Camera::default())
-    .invoke_handler(tauri::generate_handler![import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
+    .invoke_handler(tauri::generate_handler![open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }

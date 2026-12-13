@@ -504,3 +504,6 @@ input[type=range]:disabled { cursor: default; }
 .preset-tile.sel .preset-apply { border-color: var(--accent); color: var(--accent); }
 .lr-tag { font-size: 9px; font-weight: 700; letter-spacing: .05em; padding: 1px 4px; border-radius: 4px; border: 1px solid var(--line-2); color: var(--quiet); }
 .small-note { font-size: 11px; padding: 2px 4px; }
+.rename-field { gap: 6px; }
+.inline-field { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--quiet); }
+.rename-example b { color: var(--accent); font-weight: 600; }
