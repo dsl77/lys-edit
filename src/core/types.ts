@@ -173,4 +173,10 @@ export interface Preset {
   id: string
   name: string
   adjustments: Partial<Adjustments>
+  /** Pasta onde o preset aparece na galeria (vazio = sem pasta). */
+  folder?: string
+  /** De onde veio: criado aqui, ou importado do Lightroom. */
+  source?: 'norva' | 'lightroom'
+  /** Campos originais do Lightroom, guardados para ajustes que o sistema ganhar depois. */
+  lr?: Record<string, string>
 }

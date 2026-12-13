@@ -328,20 +328,7 @@ fn percent_decode(s: &str) -> String {
 /// Caminho mandado no cabeçalho `x-path` (percent-encoding, para acentos passarem).
 fn header_path(req: &Request<'_>) -> Result<Option<PathBuf>, String> {
   let Some(v) = req.headers().get("x-path").and_then(|v| v.to_str().ok()) else { return Ok(None) };
-  let b = v.as_bytes();
-  let mut out = Vec::with_capacity(b.len());
-  let mut i = 0;
-  while i < b.len() {
-    if b[i] == b'%' && i + 2 < b.len() {
-      let hex = std::str::from_utf8(&b[i + 1..i + 3]).map_err(|_| "caminho inválido")?;
-      out.push(u8::from_str_radix(hex, 16).map_err(|_| "caminho inválido")?);
-      i += 3;
-    } else {
-      out.push(b[i]);
-      i += 1;
-    }
-  }
-  let p = PathBuf::from(String::from_utf8(out).map_err(|_| "caminho inválido")?);
+  let p = PathBuf::from(percent_decode(v));
   if !accepted(&p) {
     return Err("formato não aceito".into());
   }

@@ -1,4 +1,4 @@
-import { Columns2, Expand, ImagePlus, Moon, Scan, Shrink, SquareSplitHorizontal, ZoomIn, ZoomOut, Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, Trash2, X } from 'lucide-react'
+import { Columns2, Expand, ImagePlus, Moon, Scan, Shrink, SquareSplitHorizontal, ZoomIn, ZoomOut, Aperture, Blend, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -13,7 +13,7 @@ import { LocalOverlay } from './LocalOverlay'
 import { LocalsSection } from './LocalsSection'
 import { SpotOverlay, SpotsSection } from './SpotOverlay'
 import { newSpot, pickSource } from '../core/spots'
-import type { Spot } from '../core/types'
+import type { Preset, Spot } from '../core/types'
 import { HSL_BANDS, type Adjustments, type AssetMeta, type LocalAdjustment } from '../core/types'
 import { Slider } from './controls'
 import { Scopes } from './Scopes'
@@ -23,6 +23,7 @@ import { parseIcc } from '../core/icc'
 import { addIcc, listIcc, removeIcc, type StoredIcc } from '../core/catalog'
 import type { ScopeData, ScopeKind } from '../core/scopes'
 import { useThumb } from './useThumb'
+import { PresetsPanel } from './PresetsPanel'
 import { fitScale, place, stepZoom, zoomAt, type Area, type Box, type Pan, type Size } from './viewport'
 import { viewableBlob } from '../core/source'
 import { importFiles, mergeImported } from '../core/catalog'
@@ -49,6 +50,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const rendererRef = useRef<Renderer | null>(null)
   const [ready, setReady] = useState(false)
   const [developing, setDeveloping] = useState(false)
+  // Prévia do preset sob o mouse (não muda a foto até clicar).
+  const [hoverPreset, setHoverPreset] = useState<Preset>()
   // Visualização: zoom/arraste, comparação antes/depois, referência, tela cheia e luzes apagadas.
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null)
   const [stageSize, setStageSize] = useState<Size>()
@@ -227,7 +230,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
         beforeStale.current = false
       }
       const t0 = performance.now()
-      r.render(before ? defaultAdjustments() : adj, { showMask, showLocal: showLocal && !!localId, clip, proof })
+      r.render(before ? defaultAdjustments() : hoverPreset ? applyPartial(adj, hoverPreset.adjustments) : adj, { showMask, showLocal: showLocal && !!localId, clip, proof })
       setRenderMs(performance.now() - t0)
     })
     // Os escopos leem a imagem de volta da GPU: só depois que o controle para de mexer,
@@ -244,7 +247,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       cancelAnimationFrame(id)
       window.clearTimeout(h)
     }
-  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, proof, scopeKind, mode, compare])
+  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, proof, scopeKind, mode, compare, hoverPreset])
 
   // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
   const wantsPerson = (adj?.bgBlur ?? 0) > 0 || (adj?.bgMode ?? 'none') !== 'none'
@@ -349,13 +352,6 @@ export function EditorView({ api }: { api: CatalogApi }) {
     notify(`Ajustes sincronizados em ${syncTargets.length} fotos.`)
   }
 
-  const savePreset = () => {
-    if (!asset) return
-    const name = window.prompt('Nome do preset:', `Preset ${presets.length + 1}`)
-    if (!name) return
-    setPresets([...presets, { id: crypto.randomUUID(), name, adjustments: pickGroups(asset.adjustments, syncGroups) }])
-    notify(`Preset "${name}" salvo.`)
-  }
 
   const saveVersion = () => {
     if (!asset) return
@@ -593,6 +589,18 @@ export function EditorView({ api }: { api: CatalogApi }) {
   return (
     <div className="workspace">
       <aside className="glass panel side" aria-label="Histórico, versões e presets">
+        <PresetsPanel
+          presets={presets}
+          setPresets={setPresets}
+          current={() => asset && pickGroups(asset.adjustments, syncGroups)}
+          onApply={(p) => {
+            setHoverPreset(undefined)
+            change(`Preset: ${p.name}`, p.adjustments)
+          }}
+          onHover={setHoverPreset}
+          notify={notify}
+        />
+        <div className="divider" />
         <h3>
           <History size={13} /> Histórico
         </h3>
@@ -635,25 +643,6 @@ export function EditorView({ api }: { api: CatalogApi }) {
           Salvar versão
         </button>
         <div className="divider" />
-        <h3>
-          <Bookmark size={13} /> Presets
-        </h3>
-        <div className="list">
-          {presets.map((p) => (
-            <div key={p.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-              <button style={{ flex: 1 }} onClick={() => change(`Preset: ${p.name}`, p.adjustments)}>
-                {p.name}
-              </button>
-              <button className="btn small" aria-label={`Excluir preset ${p.name}`} onClick={() => setPresets(presets.filter((x) => x.id !== p.id))}>
-                <X size={13} />
-              </button>
-            </div>
-          ))}
-          {!presets.length && <span className="quiet">Nenhum preset ainda.</span>}
-        </div>
-        <button className="btn small" onClick={savePreset}>
-          Salvar ajustes como preset
-        </button>
       </aside>
 
       {lights > 0 && <div className={`lights-out level-${lights}`} onClick={() => setLights(0)} aria-hidden="true" />}
