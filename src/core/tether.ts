@@ -18,6 +18,8 @@ export interface CameraPrefs {
   pcOnly: boolean
   /** Abre cada foto nova assim que chega. */
   openNew: boolean
+  /** Preset aplicado em cada foto assim que ela chega da câmera. */
+  presetId?: string
 }
 
 let state: CameraState = { status: 'desligada', received: 0 }

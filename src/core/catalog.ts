@@ -4,7 +4,7 @@ import { analyze, applyFaces, groupBursts } from './analysis'
 import { copyVerified, readPhoto, type FileEntry } from './desktop'
 import { subfolderFor, type IngestSettings } from './ingest'
 import { detectFaces, signFaces } from './faces'
-import { exifDate, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview } from './raw'
+import { exifDate, importProbe, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview, type RawInfo, type RawSrc } from './raw'
 import type { AssetMeta, CameraInfo, Preset } from './types'
 
 /**
@@ -51,6 +51,12 @@ export async function savePresets(presets: Preset[]) {
 export async function getOriginal(id: string): Promise<Blob | undefined> {
   const path = linked.get(id)
   if (path) return readPhoto(path)
+  return get<Blob>(blobKey(id), store)
+}
+/** Original para revelar: no desktop, só o caminho (o núcleo lê do disco); no navegador, o arquivo. */
+export async function getRawSource(id: string): Promise<RawSrc | undefined> {
+  const path = linked.get(id)
+  if (path) return { path }
   return get<Blob>(blobKey(id), store)
 }
 export const getThumbnail = (id: string) => get<Blob>(thumbKey(id), store)
@@ -134,6 +140,9 @@ export function importFiles(
   return run
 }
 
+// Fotos processadas ao mesmo tempo: o disco e o núcleo nativo trabalham enquanto a IA analisa a anterior.
+const PARALLEL = 3
+
 async function importNow(
   items: ImportItem[],
   existing: AssetMeta[],
@@ -143,118 +152,150 @@ async function importNow(
   const progress: ImportProgress = { total: items.length, done: 0, skipped: [] }
   const knownPaths = new Set(existing.flatMap((a) => [a.path, a.sourcePath]).filter(Boolean))
   const known = new Set(existing.map((a) => a.sha256))
-  const added: AssetMeta[] = []
-  for (const item of items) {
-    const source = item instanceof File ? undefined : item.entry.path
-    let path = source
-    let backupPath: string | undefined
-    const name = item instanceof File ? item.name : item.entry.name
-    progress.current = name
-    onProgress({ ...progress })
-    try {
-      if (path && knownPaths.has(path)) {
-        progress.skipped.push({ name, reason: 'já está no catálogo', path: source })
-        continue
-      }
-      let file: File
-      if (item instanceof File) file = item
-      else {
-        const ext = name.split('.').pop()?.toLowerCase() ?? ''
-        file = new File([await readPhoto(item.entry.path)], name, { lastModified: item.entry.modified, type: MIME[ext] ?? '' })
-      }
-      const isRaw = isRawName(file.name)
-      if (!isRaw && !SUPPORTED_TYPES.includes(file.type)) {
-        progress.skipped.push({ name: file.name, reason: 'formato não suportado', path: source })
-        continue
-      }
-      const hash = await sha256(file)
-      if (known.has(hash)) {
-        progress.skipped.push({ name: file.name, reason: 'já está no catálogo', path: source })
-        continue
-      }
-      let raw: CameraInfo | undefined
-      let width: number
-      let height: number
-      let capturedAt = file.lastModified
-      let bitmap: ImageBitmap
-      if (isRaw) {
-        // RAW: metadados e prévia embutida pelo núcleo Rust (rápido, sem revelar).
-        const info = await rawInfo(file)
-        ;({ width, height } = orientedSize(info))
-        capturedAt = exifDate(info.captured_at) ?? capturedAt
-        raw = { make: info.make, model: info.model, lens: info.lens, iso: info.iso, exposureTime: info.exposure_time, fnumber: info.fnumber, focalLength: info.focal_length }
-        bitmap = await createImageBitmap(await rawPreview(file, 1024))
-        // Algumas câmeras embutem só uma prévia minúscula: aí a nitidez seria subestimada.
-        if (Math.max(bitmap.width, bitmap.height) < 800) {
-          bitmap.close()
-          bitmap = await rawDevelopBitmap(file, 1280)
-        }
-      } else {
-        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-        width = bitmap.width
-        height = bitmap.height
-      }
-      const thumb = await scaled(bitmap, 480, 'image/jpeg', 0.82)
-      const thumbBlob = await thumb.blob()
-      const sample = await scaled(bitmap, 640, 'image/jpeg')
-      // IA de rostos na máquina: piscadas, foco no rosto e contornos para o retoque.
-      const faces = await detectFaces(bitmap)
-      const analysis = applyFaces(analyze(sample.ctx.getImageData(0, 0, sample.w, sample.h)), faces)
-      // Ingestão: cópia conferida (SHA-256) para a pasta de trabalho e para o backup.
-      // Se qualquer cópia falhar, a foto não entra no catálogo e o cartão continua intacto.
-      if (source && ingest?.copyTo) {
-        const sub = subfolderFor(ingest.subfolder, capturedAt, ingest.shoot)
-        path = await copyVerified(source, ingest.copyTo, sub, hash)
-        if (ingest.backupTo) backupPath = await copyVerified(source, ingest.backupTo, sub, hash)
-      }
-      const id = newId()
-      if (path) {
-        // Desktop: o original fica onde está; o catálogo guarda só o caminho e a miniatura.
-        await set(thumbKey(id), thumbBlob, store)
-      } else {
-        // Verificação de integridade: relê o que foi gravado e compara o hash.
-        await setMany([[blobKey(id), file], [thumbKey(id), thumbBlob]], store)
-        const stored = await get<Blob>(blobKey(id), store)
-        if (!stored || (await sha256(stored)) !== hash) throw new Error('falha na verificação de integridade')
-      }
-      const adjustments = defaultAdjustments()
-      added.push({
-        id,
-        name: file.name,
-        size: file.size,
-        type: file.type || 'image/x-raw',
-        width,
-        height,
-        capturedAt,
-        importedAt: Date.now(),
-        sha256: hash,
-        path,
-        sourcePath: path !== source ? source : undefined,
-        backupPath,
-        raw,
-        rating: 0,
-        flag: 'none',
-        analysis,
-        faces,
-        adjustments,
-        history: [{ label: 'Importada', adjustments, at: Date.now() }],
-        historyIndex: 0,
-        versions: [],
-      })
-      known.add(hash)
-      if (path) {
-        knownPaths.add(path)
-        linked.set(id, path)
-      }
-      bitmap.close()
-    } catch (err) {
-      progress.skipped.push({ name, reason: err instanceof Error ? err.message : String(err || 'erro ao ler'), path: source })
-    } finally {
-      progress.done++
+  const results: (AssetMeta | undefined)[] = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      const item = items[i]
+      const name = item instanceof File ? item.name : item.entry.name
+      progress.current = name
       onProgress({ ...progress })
+      try {
+        results[i] = await importOne(item, knownPaths, known, progress, ingest)
+      } catch (err) {
+        progress.skipped.push({ name, reason: err instanceof Error ? err.message : String(err || 'erro ao ler'), path: item instanceof File ? undefined : item.entry.path })
+      } finally {
+        progress.done++
+        onProgress({ ...progress })
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, items.length) }, worker))
+  const added = results.filter((a): a is AssetMeta => !!a)
   return regroup([...existing, ...added])
+}
+
+async function importOne(
+  item: ImportItem,
+  knownPaths: Set<string | undefined>,
+  known: Set<string>,
+  progress: ImportProgress,
+  ingest?: IngestSettings,
+): Promise<AssetMeta | undefined> {
+  const source = item instanceof File ? undefined : item.entry.path
+  let path = source
+  let backupPath: string | undefined
+  const name = item instanceof File ? item.name : item.entry.name
+  if (path && knownPaths.has(path)) {
+    progress.skipped.push({ name, reason: 'já está no catálogo', path: source })
+    return
+  }
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  const isRaw = isRawName(name)
+  const type = item instanceof File ? item.type : MIME[ext] ?? ''
+  if (!isRaw && !SUPPORTED_TYPES.includes(type)) {
+    progress.skipped.push({ name, reason: 'formato não suportado', path: source })
+    return
+  }
+  let file: File | undefined
+  let hash: string
+  let raw: CameraInfo | undefined
+  let width: number
+  let height: number
+  let capturedAt = item instanceof File ? item.lastModified : item.entry.modified
+  let bitmap: ImageBitmap
+  let info: RawInfo | undefined
+  let preview: Blob | undefined
+  if (source && isRaw) {
+    // Desktop + RAW: o núcleo nativo lê o arquivo uma vez (hash, metadados e prévia embutida);
+    // o RAW inteiro nem passa pela interface.
+    const probe = await importProbe(source, 1024)
+    hash = probe.sha256
+    info = probe.info
+    preview = probe.preview
+  } else {
+    file = item instanceof File ? item : new File([await readPhoto(item.entry.path)], name, { lastModified: item.entry.modified, type })
+    hash = await sha256(file)
+  }
+  if (known.has(hash)) {
+    progress.skipped.push({ name, reason: 'já está no catálogo', path: source })
+    return
+  }
+  known.add(hash)
+  try {
+    if (isRaw) {
+      info ??= await rawInfo(file!)
+      ;({ width, height } = orientedSize(info))
+      capturedAt = exifDate(info.captured_at) ?? capturedAt
+      raw = { make: info.make, model: info.model, lens: info.lens, iso: info.iso, exposureTime: info.exposure_time, fnumber: info.fnumber, focalLength: info.focal_length }
+      bitmap = await createImageBitmap(preview ?? (await rawPreview(file!, 1024)))
+      // Algumas câmeras embutem só uma prévia minúscula: aí a nitidez seria subestimada.
+      if (Math.max(bitmap.width, bitmap.height) < 800) {
+        bitmap.close()
+        bitmap = await rawDevelopBitmap(file ?? { path: source! }, 1280)
+      }
+    } else {
+      bitmap = await createImageBitmap(file!, { imageOrientation: 'from-image' })
+      width = bitmap.width
+      height = bitmap.height
+    }
+    const thumb = await scaled(bitmap, 480, 'image/jpeg', 0.82)
+    const thumbBlob = await thumb.blob()
+    const sample = await scaled(bitmap, 640, 'image/jpeg')
+    // IA de rostos na máquina: piscadas, foco no rosto e contornos para o retoque.
+    const faces = await detectFaces(bitmap)
+    const analysis = applyFaces(analyze(sample.ctx.getImageData(0, 0, sample.w, sample.h)), faces)
+    bitmap.close()
+    // Ingestão: cópia conferida (SHA-256) para a pasta de trabalho e para o backup.
+    // Se qualquer cópia falhar, a foto não entra no catálogo e o cartão continua intacto.
+    if (source && ingest?.copyTo) {
+      const sub = subfolderFor(ingest.subfolder, capturedAt, ingest.shoot)
+      path = await copyVerified(source, ingest.copyTo, sub, hash)
+      if (ingest.backupTo) backupPath = await copyVerified(source, ingest.backupTo, sub, hash)
+    }
+    const id = newId()
+    if (path) {
+      // Desktop: o original fica onde está; o catálogo guarda só o caminho e a miniatura.
+      await set(thumbKey(id), thumbBlob, store)
+    } else {
+      // Verificação de integridade: relê o que foi gravado e compara o hash.
+      await setMany([[blobKey(id), file!], [thumbKey(id), thumbBlob]], store)
+      const stored = await get<Blob>(blobKey(id), store)
+      if (!stored || (await sha256(stored)) !== hash) throw new Error('falha na verificação de integridade')
+    }
+    const adjustments = defaultAdjustments()
+    if (path) {
+      knownPaths.add(path)
+      linked.set(id, path)
+    }
+    return {
+      id,
+      name,
+      size: item instanceof File ? item.size : item.entry.size,
+      type: type || 'image/x-raw',
+      width,
+      height,
+      capturedAt,
+      importedAt: Date.now(),
+      sha256: hash,
+      path,
+      sourcePath: path !== source ? source : undefined,
+      backupPath,
+      raw,
+      rating: 0,
+      flag: 'none',
+      analysis,
+      faces,
+      adjustments,
+      history: [{ label: 'Importada', adjustments, at: Date.now() }],
+      historyIndex: 0,
+      versions: [],
+    }
+  } catch (err) {
+    known.delete(hash)
+    throw err
+  }
 }
 
 /**
@@ -323,7 +364,7 @@ export async function findPeopleSignatures(
 }
 
 async function rawPreviewFor(a: AssetMeta): Promise<Blob | undefined> {
-  const blob = await getOriginal(a.id)
+  const blob = await getRawSource(a.id)
   if (!blob) return undefined
   try {
     return await rawPreview(blob, 1280)

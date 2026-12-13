@@ -18,6 +18,7 @@ pub const EV_REQUEST_TRANSFER: u32 = 0xC186;
 pub const EV_OBJECT_ADDED_64: u32 = 0xC1A7;
 pub const EV_REQUEST_TRANSFER_64: u32 = 0xC1A9;
 pub const EV_OBJECT_ADDED_64_LFN: u32 = 0xC1B6;
+pub const EV_REQUEST_TRANSFER_64_LFN: u32 = 0xC1B8;
 
 pub const PROP_CAPTURE_DESTINATION: u32 = 0xD11C;
 pub const DEST_PC: u32 = 4;
@@ -84,11 +85,13 @@ pub fn parse_events(b: &[u8]) -> Vec<NewObject> {
                 (h, f, r.string().ok(), false)
             }),
             EV_REQUEST_TRANSFER | EV_REQUEST_TRANSFER_64 => u32_at(0x08).zip(u16_at(0x0c)).map(|(h, f)| (h, f, cstr(0x1c), true)),
+            // Sem nome no evento: o nome sai das informações do arquivo ou do conteúdo.
+            EV_REQUEST_TRANSFER_64_LFN => u32_at(0x08).zip(u16_at(0x0c)).map(|(h, f)| (h, f, None, true)),
             _ => None,
         };
         if let Some((handle, format, name, transfer)) = found {
             if format != FORMAT_ASSOCIATION && !out.iter().any(|o: &NewObject| o.handle == handle) {
-                let name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("IMG_{handle:08X}.JPG"));
+                let name = name.unwrap_or_default();
                 out.push(NewObject { handle, name, transfer });
             }
         }
@@ -97,12 +100,20 @@ pub fn parse_events(b: &[u8]) -> Vec<NewObject> {
     out
 }
 
-pub fn download(s: &mut Session, o: &NewObject) -> Result<Vec<u8>> {
+/// Baixa a foto e devolve o nome final, sempre legível e com a extensão do conteúdo
+/// (CR3, CR2, JPG, HIF). Se o nome do evento vier ilegível, pergunta à câmera.
+pub fn download(s: &mut Session, o: &NewObject) -> Result<(String, Vec<u8>)> {
+    let asked = if crate::naming::readable(&o.name) {
+        String::new()
+    } else {
+        s.object_info(o.handle).map(|i| i.filename).unwrap_or_default()
+    };
     let data = s.object(o.handle)?;
     if o.transfer {
         let _ = s.call(OP_TRANSFER_COMPLETE, &[o.handle]);
     }
-    Ok(data)
+    let name = crate::naming::final_name(&[&o.name, &asked], o.handle, &data, false);
+    Ok((name, data))
 }
 
 /// Dispara como o botão do obturador: meio curso e curso completo, depois solta.

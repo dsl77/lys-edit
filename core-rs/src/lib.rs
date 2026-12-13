@@ -47,6 +47,21 @@ fn rational(r: &Option<rawler::formats::tiff::Rational>) -> Option<f32> {
   r.as_ref().filter(|r| r.d != 0).map(|r| r.n as f32 / r.d as f32)
 }
 
+/// Orientação da foto. O `rawler` quase nunca preenche a do RAW (fica "Normal"): aí vale a
+/// tag Orientation do EXIF, que é o que faz as fotos feitas na vertical ficarem em pé.
+fn orientation_of(decoder: &dyn rawler::decoders::Decoder, src: &RawSource, params: &RawDecodeParams, from_raw: Orientation) -> Orientation {
+  if !matches!(from_raw, Orientation::Normal | Orientation::Unknown) {
+    return from_raw;
+  }
+  decoder
+    .raw_metadata(src, params)
+    .ok()
+    .and_then(|md| md.exif.orientation)
+    .map(Orientation::from_u16)
+    .filter(|o| !matches!(o, Orientation::Unknown))
+    .unwrap_or(Orientation::Normal)
+}
+
 /// Lê só os metadados (rápido; não decodifica os pixels).
 pub fn info(bytes: &[u8]) -> Result<RawInfo, String> {
   let src = RawSource::new_from_slice(bytes);
@@ -71,7 +86,10 @@ pub fn info(bytes: &[u8]) -> Result<RawInfo, String> {
     fnumber: rational(&exif.fnumber),
     focal_length: rational(&exif.focal_length),
     captured_at: exif.date_time_original.clone(),
-    orientation: raw.orientation.to_u16(),
+    orientation: match raw.orientation {
+      Orientation::Normal | Orientation::Unknown => md.exif.orientation.filter(|o| (1..=8).contains(o)).unwrap_or(1),
+      o => o.to_u16(),
+    },
     width: w,
     height: h,
   })
@@ -147,8 +165,9 @@ pub fn develop(bytes: &[u8], max_side: usize) -> Result<Developed, String> {
 pub fn develop_with(bytes: &[u8], max_side: usize, profile: Option<&dcp::Dcp>) -> Result<Developed, String> {
   let src = RawSource::new_from_slice(bytes);
   let decoder = rawler::get_decoder(&src).map_err(err)?;
-  let raw = decoder.raw_image(&src, &RawDecodeParams::default(), false).map_err(err)?;
-  let orientation = raw.orientation;
+  let params = RawDecodeParams::default();
+  let raw = decoder.raw_image(&src, &params, false).map_err(err)?;
+  let orientation = orientation_of(decoder.as_ref(), &src, &params, raw.orientation);
   let mut steps = vec![ProcessingStep::Rescale, ProcessingStep::Demosaic, ProcessingStep::FujiRotate, ProcessingStep::CropActiveArea, ProcessingStep::WhiteBalance];
   // Com perfil DCP, a cor sai da câmera sem a matriz do rawler: o perfil faz essa parte.
   if profile.is_none() {
@@ -209,6 +228,9 @@ pub fn preview_jpeg(bytes: &[u8], max_side: u32) -> Result<Vec<u8>, String> {
   let img = match embedded {
     Some(img) => {
       let o = decoder.raw_image(&src, &params, true).map(|r| r.orientation).unwrap_or(Orientation::Normal);
+      let o = orientation_of(decoder.as_ref(), &src, &params, o);
+      // Reduz antes de girar (bem menos pixels) e com média por área, que é rápida e nítida.
+      let img = if max_side > 0 && img.width().max(img.height()) > max_side { img.thumbnail(max_side, max_side) } else { img };
       let rgb = img.to_rgb8();
       let (w, h) = (rgb.width() as usize, rgb.height() as usize);
       let (data, w, h) = orient(rgb.as_raw(), w, h, 3, o);
@@ -225,7 +247,7 @@ pub fn preview_jpeg(bytes: &[u8], max_side: u32) -> Result<Vec<u8>, String> {
     }
   };
   let img = if img.width().max(img.height()) > max_side && max_side > 0 {
-    image::DynamicImage::ImageRgb8(img).resize(max_side, max_side, image::imageops::FilterType::Triangle).to_rgb8()
+    image::DynamicImage::ImageRgb8(img).thumbnail(max_side, max_side).to_rgb8()
   } else {
     img
   };

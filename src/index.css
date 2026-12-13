@@ -162,10 +162,13 @@ svg.lucide { flex: 0 0 auto; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; }
 .toolbar input[type=range] { width: 110px; }
 .grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb, 180px), 1fr)); gap: 12px; align-content: start; padding: 4px; }
-.cell { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: linear-gradient(160deg, #1d2029, #15171d); border: 1px solid var(--line); cursor: pointer; padding: 0; box-shadow: 0 10px 24px -14px rgba(0,0,0,0.8); transition: transform .15s, box-shadow .15s, border-color .15s; }
+.cell { position: relative; display: block; width: 100%; min-width: 0; border-radius: 14px; overflow: hidden; background: linear-gradient(160deg, #1d2029, #15171d); border: 2px solid var(--line); cursor: pointer; padding: 0; box-shadow: 0 10px 24px -14px rgba(0,0,0,0.8); transition: transform .15s, box-shadow .15s, border-color .15s; }
+/* Altura sempre igual à largura, sem depender de aspect-ratio (o WebView do Windows/Mac errava a linha e as fotos se amontoavam). */
+.cell::before { content: ''; display: block; padding-top: 100%; }
+.cell:focus-visible { outline: none; border-color: var(--accent); }
 .cell:hover { transform: translateY(-2px); border-color: var(--line-2); box-shadow: 0 16px 30px -14px rgba(0,0,0,0.9); }
-.cell img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 6px 6px 30px; }
-.cell.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 24px -4px var(--accent-glow); }
+.cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; padding: 6px 6px 30px; }
+.cell.active { border-color: var(--accent); box-shadow: 0 0 24px -6px var(--accent-glow); }
 .cell.selected:not(.active) { border-color: rgba(168,240,208,0.5); }
 .cell.rejected img { opacity: 0.3; filter: grayscale(0.6); }
 .cell .badges { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -174,6 +177,7 @@ svg.lucide { flex: 0 0 auto; }
 .badge.issue { color: var(--warn); }
 .cell .meta { position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 10px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
 .cell .meta .stars { color: #ffd27a; display: inline-flex; gap: 1px; align-items: center; }
+.cell .meta .ext-tag { margin-left: auto; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--text-2, #d9e0de); font-size: 10px; font-weight: 600; letter-spacing: .04em; background: rgba(17,23,25,.7); }
 .cell .meta .stars.none { color: var(--quiet); opacity: 0.5; }
 .flagdot { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .flag-pick { color: var(--ok); }

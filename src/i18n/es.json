@@ -390,8 +390,6 @@
  "Mostra em vermelho onde o ajuste local age.": "Muestra en rojo dónde actúa el ajuste local.",
  "Apaga o ajuste local selecionado.": "Borra el ajuste local seleccionado.",
  "Alterna o pincel para borracha, que apaga partes da máscara.": "Cambia el pincel a borrador, que borra partes de la máscara.",
- "Liga o pincel para remover manchas, sujeira do sensor e pequenos objetos. Atalho: H.": "Activa el pincel para quitar manchas, suciedad del sensor y objetos pequeños. Atajo: H.",
- "Desliga o pincel de manchas. Atalho: H.": "Desactiva el pincel de manchas. Atajo: H.",
  "Copia a textura de outro lugar e ajusta a luz e a cor ao entorno. Ideal para pele e céu.": "Copia la textura de otro lugar y ajusta la luz y el color al entorno. Ideal para piel y cielo.",
  "Copia exatamente outro lugar da foto, sem ajustar cor. Ideal para bordas e padrões.": "Copia exactamente otro lugar de la foto, sin ajustar color. Ideal para bordes y patrones.",
  "Apaga o ponto selecionado. Atalho: Delete.": "Borra el punto seleccionado. Atajo: Supr.",
@@ -700,5 +698,12 @@
  "nenhuma câmera conectada": "ninguna cámara conectada",
  "# foto": "# foto",
  "Escolhe uma pasta para o NORVA Pro observar: toda foto nova que aparecer nela (vinda do software da câmera, por exemplo) entra sozinha no catálogo.": "Elige una carpeta para que NORVA Pro la observe: cada foto nueva que aparezca en ella (del software de la cámara, por ejemplo) entra sola al catálogo.",
- "Câmera conectada: clique para fotografar agora. O número é quantas fotos já chegaram nesta conexão.": "Cámara conectada: haz clic para disparar ahora. El número es cuántas fotos llegaron en esta conexión."
+ "Câmera conectada: clique para fotografar agora. O número é quantas fotos já chegaram nesta conexão.": "Cámara conectada: haz clic para disparar ahora. El número es cuántas fotos llegaron en esta conexión.",
+ "Preset ao capturar": "Preset al capturar",
+ "Nenhum (foto sem ajustes)": "Ninguno (foto sin ajustes)",
+ "Preset aplicado sozinho em cada foto assim que ela chega da câmera, já editada no catálogo. Pode trocar no meio da sessão; vale para as próximas fotos.": "Preset aplicado automáticamente a cada foto en cuanto llega de la cámara, ya editada en el catálogo. Puede cambiarlo en mitad de la sesión; vale para las próximas fotos.",
+ "Liga o pincel para remover manchas, sujeira do sensor e pequenos objetos. Atalho: H. ESC desliga.": "Activa el pincel para quitar manchas, suciedad del sensor y objetos pequeños. Atajo: H. ESC lo desactiva.",
+ "Desliga o pincel de manchas. Atalho: H ou ESC.": "Desactiva el pincel de manchas. Atajo: H o ESC.",
+ "Prévia rápida, revelando RAW…": "Vista previa rápida, revelando RAW…",
+ "Tipo do arquivo": "Tipo de archivo"
 }

@@ -1,6 +1,7 @@
 //! App desktop do LYS EDIT: a mesma interface do navegador, com o núcleo Rust rodando nativo
 //! (mais rápido que o WebAssembly e sem limite de memória do navegador).
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -324,7 +325,43 @@ fn percent_decode(s: &str) -> String {
   String::from_utf8_lossy(&out).into_owned()
 }
 
-fn body<'a>(req: &'a Request<'_>) -> Result<&'a [u8], String> {
+/// Caminho mandado no cabeçalho `x-path` (percent-encoding, para acentos passarem).
+fn header_path(req: &Request<'_>) -> Result<Option<PathBuf>, String> {
+  let Some(v) = req.headers().get("x-path").and_then(|v| v.to_str().ok()) else { return Ok(None) };
+  let b = v.as_bytes();
+  let mut out = Vec::with_capacity(b.len());
+  let mut i = 0;
+  while i < b.len() {
+    if b[i] == b'%' && i + 2 < b.len() {
+      let hex = std::str::from_utf8(&b[i + 1..i + 3]).map_err(|_| "caminho inválido")?;
+      out.push(u8::from_str_radix(hex, 16).map_err(|_| "caminho inválido")?);
+      i += 3;
+    } else {
+      out.push(b[i]);
+      i += 1;
+    }
+  }
+  let p = PathBuf::from(String::from_utf8(out).map_err(|_| "caminho inválido")?);
+  if !accepted(&p) {
+    return Err("formato não aceito".into());
+  }
+  Ok(Some(p))
+}
+
+fn read_file(p: &Path) -> Result<Vec<u8>, String> {
+  std::fs::read(p).map_err(|e| format!("não foi possível ler {}: {e}", p.display()))
+}
+
+/// Bytes da foto: lidos direto do disco quando vem `x-path` (evita mandar o RAW pela ponte
+/// duas vezes, ida e volta), ou o corpo binário enviado.
+fn body<'a>(req: &'a Request<'_>) -> Result<Cow<'a, [u8]>, String> {
+  if let Some(p) = header_path(req)? {
+    return read_file(&p).map(Cow::Owned);
+  }
+  raw_body(req).map(Cow::Borrowed)
+}
+
+fn raw_body<'a>(req: &'a Request<'_>) -> Result<&'a [u8], String> {
   match req.body() {
     InvokeBody::Raw(b) => Ok(b),
     _ => Err("corpo binário esperado".into()),
@@ -335,28 +372,64 @@ fn max_side(req: &Request<'_>) -> usize {
   req.headers().get("x-max-side").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
+/// Importação rápida: lê o arquivo uma vez só e devolve o SHA-256, os metadados do RAW e a
+/// prévia embutida reduzida. Resposta: 4 bytes com o tamanho do JSON, o JSON e o JPEG.
+#[tauri::command]
+async fn import_probe(path: String, max: u32) -> Result<Response, String> {
+  tauri::async_runtime::spawn_blocking(move || probe(Path::new(&path), max)).await.map_err(|e| e.to_string())?.map(Response::new)
+}
+
+fn probe(p: &Path, max: u32) -> Result<Vec<u8>, String> {
+  use sha2::{Digest, Sha256};
+  if !accepted(p) {
+    return Err("formato não aceito".into());
+  }
+  let bytes = read_file(p)?;
+  let sha256: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+  let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+  let common = ["jpg", "jpeg", "png", "webp", "avif", "gif", "bmp"].contains(&ext.as_str());
+  let (info, preview) = if common {
+    (None, Vec::new())
+  } else {
+    let info = lys_core::info(&bytes)?;
+    (Some(info), lys_core::preview_jpeg(&bytes, max)?)
+  };
+  let json = serde_json::to_vec(&serde_json::json!({ "sha256": sha256, "info": info })).map_err(|e| e.to_string())?;
+  let mut out = Vec::with_capacity(4 + json.len() + preview.len());
+  out.extend_from_slice(&(json.len() as u32).to_le_bytes());
+  out.extend_from_slice(&json);
+  out.extend_from_slice(&preview);
+  Ok(out)
+}
+
 #[tauri::command]
 async fn raw_info(req: Request<'_>) -> Result<String, String> {
-  let info = lys_core::info(body(&req)?)?;
+  let info = lys_core::info(&body(&req)?)?;
   serde_json::to_string(&info).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn raw_preview(req: Request<'_>) -> Result<Response, String> {
-  Ok(Response::new(lys_core::preview_jpeg(body(&req)?, max_side(&req) as u32)?))
+  Ok(Response::new(lys_core::preview_jpeg(&body(&req)?, max_side(&req) as u32)?))
 }
 
 /// Resposta: 4 bytes de largura + 4 de altura (little endian) + pixels RGBA half float.
 #[tauri::command]
 async fn raw_develop(req: Request<'_>) -> Result<Response, String> {
-  // Com perfil DCP, o corpo traz primeiro o perfil (x-dcp-len bytes) e depois o RAW.
-  let all = body(&req)?;
+  // Com perfil DCP, o corpo traz primeiro o perfil (x-dcp-len bytes) e depois o RAW;
+  // com `x-path`, o corpo é só o perfil e o RAW vem do disco.
   let dcp_len: usize = req.headers().get("x-dcp-len").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
-  let d = if dcp_len > 0 && dcp_len < all.len() {
-    let p = lys_core::dcp::Dcp::parse(&all[..dcp_len])?;
-    lys_core::develop_with(&all[dcp_len..], max_side(&req), Some(&p))?
+  let sent = raw_body(&req).unwrap_or(&[]);
+  let (dcp, raw): (&[u8], Cow<[u8]>) = match header_path(&req)? {
+    Some(p) => (&sent[..dcp_len.min(sent.len())], Cow::Owned(read_file(&p)?)),
+    None if dcp_len > 0 && dcp_len < sent.len() => (&sent[..dcp_len], Cow::Borrowed(&sent[dcp_len..])),
+    None => (&[], Cow::Borrowed(sent)),
+  };
+  let d = if dcp.is_empty() {
+    lys_core::develop(&raw, max_side(&req))?
   } else {
-    lys_core::develop(all, max_side(&req))?
+    let p = lys_core::dcp::Dcp::parse(dcp)?;
+    lys_core::develop_with(&raw, max_side(&req), Some(&p))?
   };
   let mut out = Vec::with_capacity(8 + d.rgba_f16.len() * 2);
   out.extend_from_slice(&(d.width as u32).to_le_bytes());
@@ -369,7 +442,7 @@ async fn raw_develop(req: Request<'_>) -> Result<Response, String> {
 
 #[tauri::command]
 async fn dcp_info(req: Request<'_>) -> Result<String, String> {
-  let p = lys_core::dcp::Dcp::parse(body(&req)?)?;
+  let p = lys_core::dcp::Dcp::parse(raw_body(&req)?)?;
   serde_json::to_string(&p.info()).map_err(|e| e.to_string())
 }
 
@@ -379,7 +452,7 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
     .manage(Camera::default())
-    .invoke_handler(tauri::generate_handler![raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
+    .invoke_handler(tauri::generate_handler![import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }

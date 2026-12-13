@@ -44,6 +44,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<Renderer | null>(null)
   const [ready, setReady] = useState(false)
+  const [developing, setDeveloping] = useState(false)
   const [error, setError] = useState<string>()
   const [before, setBefore] = useState(false)
   const [showMask, setShowMask] = useState(false)
@@ -168,9 +169,17 @@ export function EditorView({ api }: { api: CatalogApi }) {
     const r = rendererRef.current
     if (!r) return
     personFor.current = (asset.adjustments.bgBlur ?? 0) > 0 || (asset.adjustments.bgMode ?? 'none') !== 'none' ? asset.id : undefined
-    loadIntoRenderer(r, asset, PREVIEW_MAX, () => alive)
+    setDeveloping(false)
+    loadIntoRenderer(r, asset, PREVIEW_MAX, () => alive, () => {
+      // Prévia embutida já na tela: dá para olhar e ajustar enquanto o RAW revela.
+      setDeveloping(true)
+      setReady(true)
+    })
       .then(() => {
-        if (alive) setReady(true)
+        if (!alive) return
+        setDeveloping(false)
+        setReady(true)
+        setMaskTick((t) => t + 1)
       })
       .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
     return () => {
@@ -350,6 +359,11 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'j') setClip((v) => !v)
       else if (!mod && k === 's') setProofOn((v) => !v)
       else if (!mod && k === 'h') toggleSpotTool(!spotTool)
+      else if (k === 'escape' && (spotTool || spotId)) {
+        // ESC desliga o pincel de manchas e solta a mancha selecionada.
+        toggleSpotTool(false)
+        setSpotId(undefined)
+      }
       else if (!mod && k === 'a') runAuto()
       else return
       e.preventDefault()
@@ -467,8 +481,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
             </div>
           )}
           <div className="glass float" style={{ top: 12, left: 12, display: error ? 'none' : undefined }}>
-            {ready ? <span className="status-dot" data-before={before || undefined} /> : <Loader2 size={13} className="spin" />}
-            {ready ? (before ? 'Antes' : 'Depois') : asset.raw ? 'Revelando RAW…' : 'Carregando…'} · {asset.name}
+            {ready && !developing ? <span className="status-dot" data-before={before || undefined} /> : <Loader2 size={13} className="spin" />}
+            {developing ? 'Prévia rápida, revelando RAW…' : ready ? (before ? 'Antes' : 'Depois') : asset.raw ? 'Revelando RAW…' : 'Carregando…'} · <span data-no-tr>{asset.name}</span>
           </div>
           {tech && renderMs !== undefined && (
             <div className="glass float quiet" style={{ top: 12, right: 12 }}>

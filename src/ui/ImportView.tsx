@@ -313,6 +313,24 @@ function IngestPanel({ api }: { api: CatalogApi }) {
 }
 
 /** Desktop: câmera Canon ou Sony ligada por USB; cada foto feita entra sozinha no catálogo. */
+/** Preset aplicado em cada foto assim que chega da câmera (pode trocar no meio da sessão). */
+function CapturePreset({ api, prefs, setPrefs }: { api: CatalogApi; prefs: CameraPrefs; setPrefs: (p: CameraPrefs) => void }) {
+  const value = api.presets.some((p) => p.id === prefs.presetId) ? prefs.presetId : ''
+  return (
+    <div className="field">
+      <label htmlFor="camera-preset">Preset ao capturar</label>
+      <select id="camera-preset" value={value} onChange={(e) => setPrefs({ ...prefs, presetId: e.target.value || undefined })}>
+        <option value="">Nenhum (foto sem ajustes)</option>
+        {api.presets.map((p) => (
+          <option key={p.id} value={p.id} data-no-tr>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
 function CameraPanel({ api }: { api: CatalogApi }) {
   const cam = useCamera()
   const [prefs, setPrefsState] = useState<CameraPrefs>(loadCameraPrefs)
@@ -351,6 +369,7 @@ function CameraPanel({ api }: { api: CatalogApi }) {
           <div className="quiet">
             {cam.received === 1 ? '1 foto recebida.' : `${cam.received} fotos recebidas.`} {cam.lastName && <span data-no-tr>{cam.lastName}</span>}
           </div>
+          <CapturePreset api={api} prefs={prefs} setPrefs={setPrefs} />
           <div className="row">
             <button
               className="btn primary small"
@@ -408,6 +427,7 @@ function CameraPanel({ api }: { api: CatalogApi }) {
           <label className="row quiet">
             <input type="checkbox" checked={prefs.openNew} onChange={(e) => setPrefs({ ...prefs, openNew: e.target.checked })} /> Mostrar cada foto nova assim que chega
           </label>
+          <CapturePreset api={api} prefs={prefs} setPrefs={setPrefs} />
           <button className="btn primary small" disabled={!prefs.id || !dir || !list?.some((c) => c.id === prefs.id)} onClick={() => prefs.id && dir && void connectCamera(prefs.id, dir, prefs.pcOnly)}>
             <Plug size={14} /> Conectar câmera
           </button>

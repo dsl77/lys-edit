@@ -70,6 +70,9 @@ function Cell({ asset, active, selected, missing, onClick, onOpen }: { asset: As
             <Star key={i} size={10} fill="currentColor" strokeWidth={0} />
           ))}
         </span>
+        <span className="ext-tag" data-no-tr title="Tipo do arquivo">
+          {(asset.name.split('.').pop() ?? '').toUpperCase().slice(0, 4)}
+        </span>
         <span className={`flagdot ${asset.flag === 'pick' ? 'flag-pick' : asset.flag === 'reject' ? 'flag-reject' : 'quiet'}`}>
           {asset.flag === 'pick' ? (
             <>

@@ -5,6 +5,7 @@
 //! Sony só avisam fotos novas quando perguntadas); nada é gravado além das próprias fotos.
 
 pub mod canon;
+pub mod naming;
 pub mod ptp;
 pub mod sim;
 pub mod sony;
@@ -174,8 +175,8 @@ fn fetch(s: &mut Session, brand: Brand, emit: &mut impl FnMut(Event)) -> ptp::Re
     match brand {
         Brand::Canon => {
             for o in canon::poll(s)? {
-                let data = canon::download(s, &o)?;
-                emit(Event::Photo { name: o.name, data });
+                let (name, data) = canon::download(s, &o)?;
+                emit(Event::Photo { name, data });
             }
         }
         Brand::Sony => {

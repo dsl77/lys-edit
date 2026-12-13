@@ -88,11 +88,8 @@ pub fn pending(s: &mut Session) -> Result<bool> {
 pub fn download(s: &mut Session) -> Result<(String, Vec<u8>)> {
     let info = s.object_info(CAPTURED)?;
     let data = s.object(CAPTURED)?;
-    let name = if info.filename.trim().is_empty() {
-        if info.format == 0x3801 { "DSC.JPG".into() } else { "DSC.ARW".into() }
-    } else {
-        info.filename
-    };
+    let fallback = if info.format == 0x3801 { "DSC.JPG" } else { "DSC.ARW" };
+    let name = crate::naming::final_name(&[&info.filename, fallback], 0, &data, true);
     Ok((name, data))
 }
 

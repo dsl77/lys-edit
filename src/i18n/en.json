@@ -453,8 +453,6 @@
  "Mostra em vermelho onde o ajuste local age.": "Shows in red where the local adjustment applies.",
  "Apaga o ajuste local selecionado.": "Deletes the selected local adjustment.",
  "Alterna o pincel para borracha, que apaga partes da máscara.": "Switches the brush to an eraser that removes parts of the mask.",
- "Liga o pincel para remover manchas, sujeira do sensor e pequenos objetos. Atalho: H.": "Turns on the brush to remove spots, sensor dust and small objects. Shortcut: H.",
- "Desliga o pincel de manchas. Atalho: H.": "Turns off the spot brush. Shortcut: H.",
  "Copia a textura de outro lugar e ajusta a luz e a cor ao entorno. Ideal para pele e céu.": "Copies texture from elsewhere and matches light and color to the surroundings. Ideal for skin and sky.",
  "Copia exatamente outro lugar da foto, sem ajustar cor. Ideal para bordas e padrões.": "Copies another area exactly, without color matching. Ideal for edges and patterns.",
  "Apaga o ponto selecionado. Atalho: Delete.": "Deletes the selected spot. Shortcut: Delete.",
@@ -759,5 +757,12 @@
  "nenhuma câmera conectada": "no camera connected",
  "# foto": "# photo",
  "Escolhe uma pasta para o NORVA Pro observar: toda foto nova que aparecer nela (vinda do software da câmera, por exemplo) entra sozinha no catálogo.": "Chooses a folder for NORVA Pro to watch: every new photo that shows up in it (from the camera software, for example) is added to the catalog on its own.",
- "Câmera conectada: clique para fotografar agora. O número é quantas fotos já chegaram nesta conexão.": "Camera connected: click to take a photo now. The number is how many photos arrived in this connection."
+ "Câmera conectada: clique para fotografar agora. O número é quantas fotos já chegaram nesta conexão.": "Camera connected: click to take a photo now. The number is how many photos arrived in this connection.",
+ "Preset ao capturar": "Preset on capture",
+ "Nenhum (foto sem ajustes)": "None (photo without adjustments)",
+ "Preset aplicado sozinho em cada foto assim que ela chega da câmera, já editada no catálogo. Pode trocar no meio da sessão; vale para as próximas fotos.": "Preset applied automatically to each photo as soon as it arrives from the camera, already edited in the catalog. You can change it mid-session; it applies to the next photos.",
+ "Liga o pincel para remover manchas, sujeira do sensor e pequenos objetos. Atalho: H. ESC desliga.": "Turns on the brush to remove spots, sensor dust and small objects. Shortcut: H. ESC turns it off.",
+ "Desliga o pincel de manchas. Atalho: H ou ESC.": "Turns off the spot brush. Shortcut: H or ESC.",
+ "Prévia rápida, revelando RAW…": "Quick preview, developing RAW…",
+ "Tipo do arquivo": "File type"
 }

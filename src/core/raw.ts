@@ -65,10 +65,25 @@ async function bytesOf(b: Blob) {
 /** No app desktop (Tauri) o núcleo roda nativo; no navegador, em WebAssembly num worker. */
 export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
-async function native<T>(cmd: string, b: Blob, max = 0, dcp?: Uint8Array): Promise<T> {
+/** Onde está o RAW: um arquivo já lido, ou (desktop) o caminho no disco, lido direto pelo núcleo. */
+export type RawSrc = Blob | { path: string }
+
+async function bytesFor(src: RawSrc) {
+  if (src instanceof Blob) return bytesOf(src)
+  const { readPhoto } = await import('./desktop')
+  return bytesOf(await readPhoto(src.path))
+}
+
+async function native<T>(cmd: string, src: RawSrc, max = 0, dcp?: Uint8Array): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core')
-  let body = await bytesOf(b)
   const headers: Record<string, string> = { 'x-max-side': String(max) }
+  if (!(src instanceof Blob)) {
+    // O núcleo lê o arquivo do disco: o RAW não atravessa a ponte (ida e volta) à toa.
+    headers['x-path'] = encodeURIComponent(src.path)
+    if (dcp?.length) headers['x-dcp-len'] = String(dcp.length)
+    return invoke<T>(cmd, dcp?.length ? dcp : new Uint8Array(0), { headers })
+  }
+  let body = await bytesOf(src)
   if (dcp?.length) {
     // O perfil vai na frente do RAW, no mesmo corpo binário.
     const all = new Uint8Array(dcp.length + body.length)
@@ -80,24 +95,24 @@ async function native<T>(cmd: string, b: Blob, max = 0, dcp?: Uint8Array): Promi
   return invoke<T>(cmd, body, { headers })
 }
 
-export async function rawInfo(b: Blob): Promise<RawInfo> {
+export async function rawInfo(b: RawSrc): Promise<RawInfo> {
   if (isDesktop()) return JSON.parse(await native<string>('raw_info', b))
-  return call<RawInfo>({ op: 'info', bytes: await bytesOf(b) })
+  return call<RawInfo>({ op: 'info', bytes: await bytesFor(b) })
 }
 
-export async function rawPreview(b: Blob, max: number): Promise<Blob> {
-  const bytes = isDesktop() ? await native<ArrayBuffer>('raw_preview', b, max) : await call<Uint8Array<ArrayBuffer>>({ op: 'preview', bytes: await bytesOf(b), max })
+export async function rawPreview(b: RawSrc, max: number): Promise<Blob> {
+  const bytes = isDesktop() ? await native<ArrayBuffer>('raw_preview', b, max) : await call<Uint8Array<ArrayBuffer>>({ op: 'preview', bytes: await bytesFor(b), max })
   return new Blob([bytes], { type: 'image/jpeg' })
 }
 
-export async function rawDevelop(b: Blob, max: number, dcp?: Uint8Array): Promise<DevelopedRaw> {
+export async function rawDevelop(b: RawSrc, max: number, dcp?: Uint8Array): Promise<DevelopedRaw> {
   const m = Number.isFinite(max) ? max : 0
   if (isDesktop()) {
     const buf = await native<ArrayBuffer>('raw_develop', b, m, dcp)
     const head = new DataView(buf, 0, 8)
     return { width: head.getUint32(0, true), height: head.getUint32(4, true), data: new Uint16Array(buf, 8) }
   }
-  return call<DevelopedRaw>({ op: 'develop', bytes: await bytesOf(b), max: m, dcp })
+  return call<DevelopedRaw>({ op: 'develop', bytes: await bytesFor(b), max: m, dcp })
 }
 
 export interface DcpInfo {
@@ -138,11 +153,28 @@ function halfToFloat(h: number): number {
 }
 
 /** Revela o RAW numa versão pequena em 8 bits, para miniatura e análise quando a prévia embutida é pequena demais. */
-export async function rawDevelopBitmap(b: Blob, max: number): Promise<ImageBitmap> {
+export async function rawDevelopBitmap(b: RawSrc, max: number): Promise<ImageBitmap> {
   const d = await rawDevelop(b, max)
   const lut = new Uint8ClampedArray(65536)
   for (let i = 0; i < 65536; i++) lut[i] = Math.round(Math.min(1, Math.max(0, halfToFloat(i))) * 255)
   const px = new Uint8ClampedArray(d.width * d.height * 4)
   for (let i = 0; i < px.length; i++) px[i] = (i & 3) === 3 ? 255 : lut[d.data[i]]
   return createImageBitmap(new ImageData(px, d.width, d.height))
+}
+
+export interface Probe {
+  sha256: string
+  info?: RawInfo
+  /** Prévia embutida (só RAW), já orientada e reduzida. */
+  preview?: Blob
+}
+
+/** Desktop: lê a foto uma vez no núcleo nativo e devolve hash, metadados e prévia. */
+export async function importProbe(path: string, max: number): Promise<Probe> {
+  const { invoke } = await import('@tauri-apps/api/core')
+  const buf = await invoke<ArrayBuffer>('import_probe', { path, max })
+  const n = new DataView(buf, 0, 4).getUint32(0, true)
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)))
+  const rest = buf.byteLength - 4 - n
+  return { sha256: head.sha256, info: head.info ?? undefined, preview: rest > 0 ? new Blob([new Uint8Array(buf, 4 + n, rest)], { type: 'image/jpeg' }) : undefined }
 }

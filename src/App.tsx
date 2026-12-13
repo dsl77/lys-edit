@@ -8,6 +8,8 @@ import { isDesktop, onCameraEvents, onWatchEvents, scanPaths, watchFolders } fro
 import { getCamera, loadCameraPrefs, setCamera, shootCamera, useCamera } from './core/tether'
 import { loadIngest, newInWatch, saveIngest, type IngestSettings } from './core/ingest'
 import type { AssetMeta, Preset } from './core/types'
+import { applyPartial } from './core/adjustments'
+import { pushHistory } from './core/history'
 import { BatchView } from './ui/BatchView'
 import { CullingView } from './ui/CullingView'
 import { EditorView } from './ui/EditorView'
@@ -48,6 +50,8 @@ export interface CatalogApi {
 export default function App() {
   const [assets, setAssetsState] = useState<AssetMeta[]>([])
   const [presets, setPresetsState] = useState<Preset[]>([])
+  const presetsRef = useRef(presets)
+  presetsRef.current = presets
   const [loaded, setLoaded] = useState(false)
   const [workspace, setWorkspace] = useState<Workspace>('importar')
   const [mode, setMode] = useState<Mode>('avancado')
@@ -120,13 +124,20 @@ export default function App() {
     const take = async (path: string) => {
       const entries = await scanPaths([path])
       if (!entries.length) return
-      const next = await importFiles(entries.map((entry) => ({ entry })), assetsRef.current, () => {}, { ...ingestRef.current, copyTo: undefined, backupTo: undefined })
+      let next = await importFiles(entries.map((entry) => ({ entry })), assetsRef.current, () => {}, { ...ingestRef.current, copyTo: undefined, backupTo: undefined })
+      // Preset escolhido para a sessão de câmera: entra na foto antes dela aparecer.
+      const preset = presetsRef.current.find((p) => p.id === loadCameraPrefs().presetId)
+      if (preset) {
+        next = next.map((a) => (a.path === path ? pushHistory(a, `Preset na captura: ${preset.name}`, applyPartial(a.adjustments, preset.adjustments)) : a))
+      }
       assetsRef.current = mergeImported(assetsRef.current, next)
       setAssetsState((prev) => mergeImported(prev, next))
       const added = next.find((a) => a.path === path)
       if (added && loadCameraPrefs().openNew) {
         setActiveId(added.id)
         setSelection(new Set([added.id]))
+        // Na tela de importação a foto não aparece: leva para a grade.
+        setWorkspace((w) => (w === 'importar' ? 'selecionar' : w))
       }
     }
     onCameraEvents((ev) => {

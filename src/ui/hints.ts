@@ -14,6 +14,7 @@ export function hintKey(text: string): string {
 export const HINTS: Record<string, string> = {
   "observar uma pasta": "Escolhe uma pasta para o NORVA Pro observar: toda foto nova que aparecer nela (vinda do software da câmera, por exemplo) entra sozinha no catálogo.",
   "câmera": "Câmera ligada pelo cabo USB (Canon EOS ou Sony). Se ela não aparecer, confira se está ligada e clique em Procurar câmeras.",
+  "preset ao capturar": "Preset aplicado sozinho em cada foto assim que ela chega da câmera, já editada no catálogo. Pode trocar no meio da sessão; vale para as próximas fotos.",
   "procurar câmeras": "Procura de novo as câmeras ligadas no USB.",
   "escolher pasta da câmera": "Pasta onde cada foto da câmera é gravada assim que chega. Sem escolher, usa a pasta de trabalho da ingestão, na subpasta do ensaio.",
   "só no computador": "A câmera não grava no cartão: a foto vai só para o computador. Deixe desmarcado para ter as duas cópias.",
@@ -134,8 +135,8 @@ export const HINTS: Record<string, string> = {
   "remover ajuste local": "Apaga o ajuste local selecionado.",
   "apagar": "Alterna o pincel para borracha, que apaga partes da máscara.",
   "borracha": "Alterna o pincel para borracha, que apaga partes da máscara.",
-  "pincel de manchas": "Liga o pincel para remover manchas, sujeira do sensor e pequenos objetos. Atalho: H.",
-  "concluir": "Desliga o pincel de manchas. Atalho: H.",
+  "pincel de manchas": "Liga o pincel para remover manchas, sujeira do sensor e pequenos objetos. Atalho: H. ESC desliga.",
+  "concluir": "Desliga o pincel de manchas. Atalho: H ou ESC.",
   "corrigir": "Copia a textura de outro lugar e ajusta a luz e a cor ao entorno. Ideal para pele e céu.",
   "clonar": "Copia exatamente outro lugar da foto, sem ajustar cor. Ideal para bordas e padrões.",
   "apagar ponto": "Apaga o ponto selecionado. Atalho: Delete.",
