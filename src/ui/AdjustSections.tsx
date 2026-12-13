@@ -265,10 +265,10 @@ export function CropSection({ adj, change, active, setActive, src }: { adj: Adju
           <RotateCw size={14} />
         </button>
         <button className="btn small" aria-label="Espelhar na horizontal" aria-pressed={adj.flipH} onClick={() => change('Espelhar na horizontal', { flipH: !adj.flipH })}>
-          <FlipHorizontal2 size={14} />
+          <FlipVertical2 size={14} />
         </button>
         <button className="btn small" aria-label="Espelhar na vertical" aria-pressed={adj.flipV} onClick={() => change('Espelhar na vertical', { flipV: !adj.flipV })}>
-          <FlipVertical2 size={14} />
+          <FlipHorizontal2 size={14} />
         </button>
         <button className="btn small" onClick={() => change('Corte redefinido', { cropX: 0, cropY: 0, cropW: 1, cropH: 1, angle: 0, rot90: 0, flipH: false, flipV: false, cropAspect: 'original' })}>
           Redefinir corte

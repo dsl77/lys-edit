@@ -13,6 +13,17 @@ export interface LrcatResult {
   missing: number
   projects: number
   total: number
+  /** Projeto onde as fotos do catálogo ficaram (para abrir a Biblioteca só nele). */
+  projectId: string
+  projectName: string
+}
+
+/** Para onde vão as fotos do catálogo: um projeto novo com o nome dele ou um projeto que já existe. */
+export type LrTarget = { kind: 'novo'; name: string } | { kind: 'existente'; id: string }
+
+/** Nome do catálogo a partir do caminho do arquivo .lrcat (sem pasta e sem extensão). */
+export function lrcatName(path: string): string {
+  return (path.split(/[\\/]/).pop() ?? path).replace(/\.lrcat$/i, '') || 'Catálogo do Lightroom'
 }
 
 /**
@@ -20,7 +31,7 @@ export interface LrcatResult {
  * chegam com estrelas, escolhida/rejeitada e os ajustes de revelação. Coleções viram projetos.
  * Fotos que já estavam no NORVA Pro não são mexidas (para não apagar o que você já editou aqui).
  */
-export async function importLrcat(path: string, current: AssetMeta[], onProgress: (p: ImportProgress) => void): Promise<LrcatResult> {
+export async function importLrcat(path: string, current: AssetMeta[], onProgress: (p: ImportProgress) => void, target: LrTarget = { kind: 'novo', name: lrcatName(path) }): Promise<LrcatResult> {
   const cat = await readLrcat(path)
   const exists = cat.images.length ? await pathsExist(cat.images.map((i) => i.path)) : []
   const found = cat.images.filter((_, i) => exists[i])
@@ -41,27 +52,37 @@ export async function importLrcat(path: string, current: AssetMeta[], onProgress
     }
     return out
   })
-  // Coleções comuns do Lightroom viram projetos (somando a um projeto de mesmo nome, se já existir).
+  // Todas as fotos do catálogo ficam juntas num projeto só, separadas das de outros catálogos.
   const byCollection = new Map<string, string[]>()
   const idByPath = new Map(assets.filter((a) => a.path).map((a) => [key(a.path!), a.id]))
+  const all: string[] = []
   for (const im of found) {
     const id = idByPath.get(key(im.path))
     if (!id) continue
+    all.push(id)
     for (const c of im.collections) byCollection.set(c, [...(byCollection.get(c) ?? []), id])
   }
-  let projects = 0
-  if (byCollection.size) {
-    const { projects: list } = await loadProjects()
-    const next: Project[] = [...list]
-    for (const [name, ids] of byCollection) {
-      const p = next.find((x) => x.name === name)
-      if (p) p.assetIds = [...new Set([...p.assetIds, ...ids])]
-      else {
-        next.push({ id: crypto.randomUUID(), name, createdAt: Date.now(), assetIds: ids })
-        projects++
-      }
-    }
-    await saveProjects(next)
+  const { projects: list } = await loadProjects()
+  const plist: Project[] = [...list]
+  let main: Project | undefined = target.kind === 'existente' ? plist.find((x) => x.id === target.id) : undefined
+  if (!main) {
+    const base = target.kind === 'novo' ? target.name.trim() || lrcatName(path) : lrcatName(path)
+    main = { id: crypto.randomUUID(), name: base, createdAt: Date.now(), assetIds: [] }
+    plist.push(main)
   }
-  return { assets, added, missing: cat.images.length - found.length, projects, total: cat.images.length }
+  main.assetIds = [...new Set([...main.assetIds, ...all])]
+  // Coleções comuns do Lightroom viram projetos com o nome do catálogo na frente, para não misturar catálogos.
+  let projects = 0
+  for (const [name, ids] of byCollection) {
+    const full = `${main.name} · ${name}`
+    const p = plist.find((x) => x.name === full)
+    if (p) p.assetIds = [...new Set([...p.assetIds, ...ids])]
+    else {
+      plist.push({ id: crypto.randomUUID(), name: full, createdAt: Date.now(), assetIds: ids })
+      projects++
+    }
+  }
+  await saveProjects(plist)
+  const m = main
+  return { assets, added, missing: cat.images.length - found.length, projects, total: cat.images.length, projectId: m.id, projectName: m.name }
 }

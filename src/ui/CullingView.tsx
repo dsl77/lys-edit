@@ -1,5 +1,6 @@
-import { FolderMinus, FolderInput, Grid2x2, Maximize2, Columns2, LayoutDashboard, Trash2, ArrowDownUp, Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, Star, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { FolderMinus, FolderInput, Grid2x2, Maximize2, Columns2, LayoutDashboard, Trash2, ArrowDownUp, Heart, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, Star, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ContextMenu } from './Menus'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
 import { analyzeMissingFaces, loadProjects, regroup, removeAssets, saveProjects, saveWorkflows } from '../core/catalog'
@@ -30,72 +31,59 @@ const FILTERS: [Filter, string][] = [
 ]
 
 
-function Cell({ asset, active, selected, missing, onClick, onOpen, onDrag }: { asset: AssetMeta; active: boolean; selected: boolean; missing?: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void; onDrag: (e: React.DragEvent) => void }) {
+function Cell({ asset, index, active, selected, missing, onClick, onOpen, onDrag, onMenu }: { asset: AssetMeta; index: number; active: boolean; selected: boolean; missing?: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void; onDrag: (e: React.DragEvent) => void; onMenu: (e: React.MouseEvent) => void }) {
   const url = useThumb(asset.id)
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [active])
   const a = asset.analysis
+  const marks: { key: string; label: string; cls: string; icon: React.ReactNode }[] = []
+  if (missing) marks.push({ key: 'm', label: 'Arquivo fora do lugar', cls: 'issue', icon: <Unlink size={12} /> })
+  if (asset.client?.fav) marks.push({ key: 'c', label: asset.client.note ? 'Favorita do cliente, com comentário' : 'Favorita do cliente', cls: 'client', icon: <Heart size={12} fill="currentColor" /> })
+  if (asset.bestInGroup) marks.push({ key: 'b', label: 'Melhor do grupo', cls: 'best', icon: <Crown size={12} /> })
+  for (const i of a?.issues ?? []) marks.push({ key: i, label: i, cls: 'issue', icon: i === 'Olhos fechados' ? <EyeOff size={12} /> : <AlertTriangle size={12} /> })
   return (
     <button
       ref={ref}
       className={`cell ${active ? 'active' : ''} ${selected ? 'selected' : ''} ${asset.flag === 'reject' ? 'rejected' : ''}`}
       onClick={onClick}
       onDoubleClick={onOpen}
+      onContextMenu={onMenu}
       draggable
       onDragStart={onDrag}
       aria-label={`${asset.name}, ${asset.rating} estrelas${asset.flag === 'pick' ? ', escolhida' : asset.flag === 'reject' ? ', rejeitada' : ''}`}
       aria-pressed={selected}
     >
-      {url && <img src={url} alt="" loading="lazy" />}
-      <div className="badges">
-        {missing && (
-          <span className="badge issue" title={asset.path}>
-            <Unlink size={11} /> Arquivo fora do lugar
+      <span className="cell-num" data-no-tr aria-hidden="true">{index}</span>
+      <span className="cell-top">
+        <span className={`flagdot ${asset.flag === 'pick' ? 'flag-pick' : asset.flag === 'reject' ? 'flag-reject' : 'quiet'}`}>
+          {asset.flag === 'pick' ? <Check size={13} strokeWidth={3} aria-label="Escolhida" /> : asset.flag === 'reject' ? <X size={13} strokeWidth={3} aria-label="Rejeitada" /> : null}
+        </span>
+        <span className="ext-tag" data-no-tr title="Tipo do arquivo">
+          {(asset.name.split('.').pop() ?? '').toUpperCase().slice(0, 4)}
+        </span>
+      </span>
+      <span className="cell-photo">
+        {url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <span className="cell-empty" aria-hidden="true" />}
+        {marks.length > 0 && (
+          <span className="cell-marks">
+            {marks.map((m) => (
+              <span key={m.key} className={`mark ${m.cls}`} title={m.label} aria-label={m.label}>
+                {m.icon}
+              </span>
+            ))}
           </span>
         )}
-        {asset.client?.fav && (
-          <span className="badge client" title={asset.client.note ? `Comentário do cliente: ${asset.client.note}` : 'Favorita do cliente'}>
-            <Heart size={11} fill="currentColor" /> Cliente{asset.client.note ? <MessageSquare size={11} /> : null}
-          </span>
-        )}
-        {asset.bestInGroup && (
-          <span className="badge best">
-            <Crown size={11} /> Melhor do grupo
-          </span>
-        )}
-        {a?.issues.map((i) => (
-          <span key={i} className="badge issue">
-            {i === 'Olhos fechados' ? <EyeOff size={11} /> : <AlertTriangle size={11} />} {i}
-          </span>
-        ))}
-      </div>
-      <div className="meta">
+      </span>
+      <span className="cell-foot">
         <span className={`stars ${asset.rating ? '' : 'none'}`} aria-label={`${asset.rating} estrelas`}>
           {Array.from({ length: asset.rating || 5 }, (_, i) => (
             <Star key={i} size={10} fill="currentColor" strokeWidth={0} />
           ))}
         </span>
-        <span className="ext-tag" data-no-tr title="Tipo do arquivo">
-          {(asset.name.split('.').pop() ?? '').toUpperCase().slice(0, 4)}
-        </span>
-        <span className={`flagdot ${asset.flag === 'pick' ? 'flag-pick' : asset.flag === 'reject' ? 'flag-reject' : 'quiet'}`}>
-          {asset.flag === 'pick' ? (
-            <>
-              <Check size={12} strokeWidth={3} /> escolhida
-            </>
-          ) : asset.flag === 'reject' ? (
-            <>
-              <X size={12} strokeWidth={3} /> rejeitada
-            </>
-          ) : a ? (
-            `nota ${a.score}`
-          ) : (
-            ''
-          )}
-        </span>
-      </div>
+        {a && <span className="score" title="Nota da IA (0 a 100)">{a.score}</span>}
+      </span>
     </button>
   )
 }
@@ -249,6 +237,27 @@ export function CullingView({ api }: { api: CatalogApi }) {
     if (wf && fresh.length) updateMany(fresh, (a) => applyWorkflow(a, wf, api.presets))
     notify(fresh.length ? `${fresh.length} ${fresh.length === 1 ? 'foto entrou' : 'fotos entraram'} no projeto ${p.name}${wf ? ` com o workflow ${wf.name}` : ''}.` : 'Essas fotos já estavam no projeto.')
   }
+  /** Move fotos para outro projeto: entram no destino e, se você está dentro de um projeto, saem dele. */
+  const moveToProject = (id: string, ids: string[]) => {
+    const p = projects.find((x) => x.id === id)
+    if (!p || !ids.length) return
+    const from = scopeProject && scopeProject.id !== id ? scopeProject : undefined
+    const have = new Set(p.assetIds)
+    const fresh = ids.filter((x) => !have.has(x))
+    const out = new Set(ids)
+    setProjects(
+      projects.map((x) =>
+        x.id === id ? { ...x, assetIds: [...x.assetIds, ...fresh] } : from && x.id === from.id ? { ...x, assetIds: x.assetIds.filter((y) => !out.has(y)) } : x,
+      ),
+    )
+    const wf = workflows.find((w) => w.id === p.workflowId)
+    if (wf && fresh.length) updateMany(fresh, (a) => applyWorkflow(a, wf, api.presets))
+    setSelection(new Set())
+    const n = ids.length
+    notify(`${n} ${n === 1 ? 'foto movida' : 'fotos movidas'} para o projeto ${p.name}${from ? ` (${n === 1 ? "saiu" : "saíram"} de ${from.name})` : ''}${wf && fresh.length ? `, com o workflow ${wf.name}` : ''}.`)
+  }
+  const [cellMenu, setCellMenu] = useState<{ x: number; y: number; ids: string[] }>()
+  const closeCellMenu = useCallback(() => setCellMenu(undefined), [])
 
   const matches = (a: AssetMeta, filter: Filter) => {
       switch (filter) {
@@ -571,10 +580,30 @@ export function CullingView({ api }: { api: CatalogApi }) {
           </div>
         ) : (
           <div className="grid" style={{ ['--thumb' as string]: `${thumbSize}px` }} role="grid" aria-label="Fotos">
-            {visible.map((a) => (
-              <Cell key={a.id} asset={a} active={a.id === active?.id} selected={selection.has(a.id)} missing={api.missing.has(a.id)} onClick={(e) => clickCell(a, e)} onOpen={() => api.go('editar')} onDrag={(e) => dragCells(a, e)} />
+            {visible.map((a, i) => (
+              <Cell key={a.id} asset={a} index={i + 1} active={a.id === active?.id} selected={selection.has(a.id)} missing={api.missing.has(a.id)} onClick={(e) => clickCell(a, e)} onOpen={() => api.go('editar')} onDrag={(e) => dragCells(a, e)} onMenu={(e) => {
+                e.preventDefault()
+                const ids = selection.has(a.id) && selection.size > 1 ? [...selection] : [a.id]
+                if (!selection.has(a.id)) clickCell(a, e)
+                setCellMenu({ x: e.clientX, y: e.clientY, ids })
+              }} />
             ))}
             {!visible.length && <div className="empty">Nenhuma foto neste filtro.</div>}
+            {cellMenu && (
+              <ContextMenu
+                x={cellMenu.x}
+                y={cellMenu.y}
+                label="Mover fotos para um projeto"
+                onClose={closeCellMenu}
+                items={
+                  projects.filter((p) => p.id !== scopeProject?.id).length
+                    ? projects
+                        .filter((p) => p.id !== scopeProject?.id)
+                        .map((p) => ({ label: `Mover para ${p.name}`, icon: <FolderInput size={14} />, onClick: () => moveToProject(p.id, cellMenu.ids) }))
+                    : [{ label: 'Crie um projeto na coluna da esquerda para mover fotos', icon: <FolderInput size={14} />, onClick: () => {} }]
+                }
+              />
+            )}
           </div>
         )}
         <div className="glass lib-footer" role="toolbar" aria-label="Exibição da biblioteca">
@@ -613,7 +642,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
             {selection.size > 1 ? `${selection.size} selecionadas de ${visible.length}` : `${visible.length} ${visible.length === 1 ? 'foto' : 'fotos'}`}
           </span>
           <span className="spacer" />
-          {scopeProject ? (
+          {scopeProject && (
             <button
               className="btn small"
               aria-label="Tirar do projeto"
@@ -626,27 +655,28 @@ export function CullingView({ api }: { api: CatalogApi }) {
             >
               <FolderMinus size={14} /> Tirar do projeto
             </button>
-          ) : (
-            projects.length > 0 && (
-              <label className="row quiet lib-sort">
-                <FolderInput size={14} />
-                <select
-                  aria-label="Adicionar ao projeto"
-                  value=""
-                  disabled={!active}
-                  onChange={(e) => {
-                    if (e.target.value) addToProject(e.target.value, targets())
-                  }}
-                >
-                  <option value="">Adicionar ao projeto…</option>
-                  {projects.map((p) => (
+          )}
+          {projects.some((p) => p.id !== scopeProject?.id) && (
+            <label className="row quiet lib-sort">
+              <FolderInput size={14} />
+              <select
+                aria-label="Mover para o projeto"
+                value=""
+                disabled={!active}
+                onChange={(e) => {
+                  if (e.target.value) moveToProject(e.target.value, targets())
+                }}
+              >
+                <option value="">Mover para o projeto…</option>
+                {projects
+                  .filter((p) => p.id !== scopeProject?.id)
+                  .map((p) => (
                     <option key={p.id} value={p.id} data-no-tr>
                       {p.name}
                     </option>
                   ))}
-                </select>
-              </label>
-            )
+              </select>
+            </label>
           )}
           <button className="btn small" aria-label="Remover fotos" disabled={!active} onClick={askRemove}>
             <Trash2 size={14} /> Remover

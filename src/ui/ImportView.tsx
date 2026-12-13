@@ -3,7 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { clearCatalog, importFiles, mergeImported, SUPPORTED_TYPES, type ImportItem, type ImportProgress } from '../core/catalog'
 import { cameraList, isDesktop, onDropPaths, pickFolder, pickFolders, pickLrcat, pickPhotos, scanPaths, type CameraItem } from '../core/desktop'
-import { importLrcat } from '../core/lrcatImport'
+import { importLrcat, lrcatName, type LrTarget } from '../core/lrcatImport'
+import { loadProjects } from '../core/catalog'
+import type { Project } from '../core/types'
+import { createPortal } from 'react-dom'
 import { connectCamera, disconnectCamera, loadCameraPrefs, saveCameraPrefs, shootCamera, useCamera, type CameraPrefs } from '../core/tether'
 import { subfolderFor } from '../core/ingest'
 import { RAW_EXTENSIONS } from '../core/raw'
@@ -87,23 +90,42 @@ export function ImportView({ api }: { api: CatalogApi }) {
   }
 
   // Catálogo do Lightroom Classic: fotos no lugar, com estrelas, marcações, ajustes e coleções.
+  // Antes de importar, o fotógrafo escolhe o projeto de destino (novo com o nome do catálogo, o atual ou outro).
+  const [lrAsk, setLrAsk] = useState<{ path: string; projects: Project[]; current?: Project }>()
   const runLrcat = async () => {
     if (!desktop) return api.notify('A importação do catálogo do Lightroom (.lrcat) funciona no app de computador do NORVA Pro, que lê as fotos direto das suas pastas.')
     const path = await pickLrcat()
     if (!path || busy) return
+    const { projects } = await loadProjects()
+    let current: Project | undefined
+    try {
+      const sc = JSON.parse(localStorage.getItem('lys:biblioteca-escopo') ?? '') as { kind: string; id?: string }
+      if (sc.kind === 'projeto') current = projects.find((p) => p.id === sc.id)
+    } catch {
+      /* sem projeto aberto */
+    }
+    setLrAsk({ path, projects, current })
+  }
+  const doLrcat = async (path: string, target: LrTarget) => {
+    setLrAsk(undefined)
     setBusy(true)
     try {
-      const r = await importLrcat(path, api.assets, setProgress)
+      const r = await importLrcat(path, api.assets, setProgress, target)
       api.setAssets((prev) => mergeImported(prev, r.assets))
-      if (!api.activeId && r.assets[0]) api.setActiveId(r.assets[0].id)
-      const parts = [`${r.added} de ${r.total} fotos do Lightroom importadas com estrelas, marcações e ajustes`]
+      const first = r.assets.find((a) => a.path)
+      if (first) api.setActiveId(first.id)
+      const parts = [`Catálogo ${lrcatName(path)}: ${r.added} de ${r.total} fotos importadas no projeto ${r.projectName}, com estrelas, marcações e ajustes`]
       if (r.missing) parts.push(`${r.missing} ${r.missing === 1 ? 'não está' : 'não estão'} mais no disco`)
       if (r.projects) parts.push(`${r.projects} ${r.projects === 1 ? 'coleção virou projeto' : 'coleções viraram projetos'}`)
       api.notify(parts.join('; ') + '.')
+      // Abre a Biblioteca só com as fotos desse catálogo.
+      localStorage.setItem('lys:biblioteca-escopo', JSON.stringify({ kind: 'projeto', id: r.projectId }))
+      api.go('selecionar')
     } catch (e) {
       api.notify(`Não foi possível ler o catálogo: ${e instanceof Error ? e.message : String(e)}. Se o Lightroom estiver aberto, feche-o e tente de novo.`)
     } finally {
       setBusy(false)
+      setProgress(undefined)
     }
   }
 
@@ -111,6 +133,7 @@ export function ImportView({ api }: { api: CatalogApi }) {
 
   return (
     <div className="workspace">
+      {lrAsk && <LrcatTargetDialog {...lrAsk} onCancel={() => setLrAsk(undefined)} onConfirm={(t) => void doLrcat(lrAsk.path, t)} />}
       <section
         className={`glass main panel drop ${over ? 'over' : ''}`}
         aria-label="Importar fotos"
@@ -463,5 +486,67 @@ function CameraPanel({ api }: { api: CatalogApi }) {
         </>
       )}
     </>
+  )
+}
+
+/** Pergunta para onde vão as fotos do catálogo do Lightroom antes de importar. */
+function LrcatTargetDialog({ path, projects, current, onCancel, onConfirm }: { path: string; projects: Project[]; current?: Project; onCancel: () => void; onConfirm: (t: LrTarget) => void }) {
+  const [mode, setMode] = useState<'novo' | 'atual' | 'existente'>('novo')
+  const [name, setName] = useState(() => lrcatName(path))
+  const [other, setOther] = useState(() => projects.find((p) => p.id !== current?.id)?.id ?? '')
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCancel()
+      }
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [onCancel])
+  const others = projects.filter((p) => p.id !== current?.id)
+  const ok = mode === 'novo' ? !!name.trim() : mode === 'atual' ? !!current : !!other
+  const go = () => {
+    if (!ok) return
+    onConfirm(mode === 'novo' ? { kind: 'novo', name: name.trim() } : { kind: 'existente', id: mode === 'atual' ? current!.id : other })
+  }
+  return createPortal(
+    <div className="confirm-back" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="confirm glass lr-target" role="dialog" aria-modal="true" aria-label="Destino do catálogo do Lightroom">
+        <b className="lr-name" data-no-tr>
+          {lrcatName(path)}
+        </b>
+        <p>Para onde vão as fotos deste catálogo? Elas ficam separadas das de outros catálogos.</p>
+        <label className="row">
+          <input type="radio" name="lr-dest" checked={mode === 'novo'} onChange={() => setMode('novo')} aria-label="Novo projeto" /> Novo projeto
+        </label>
+        {mode === 'novo' && <input className="preset-rename" style={{ width: "100%" }} value={name} onChange={(e) => setName(e.target.value)} aria-label="Nome do novo projeto" autoFocus onKeyDown={(e) => e.key === 'Enter' && go()} />}
+        <label className={`row${current ? '' : ' quiet'}`}>
+          <input type="radio" name="lr-dest" disabled={!current} checked={mode === 'atual'} onChange={() => setMode('atual')} aria-label="Projeto atual" /> Projeto atual
+          {current ? <span className="quiet" data-no-tr>({current.name})</span> : <span className="quiet">(nenhum projeto aberto na Biblioteca)</span>}
+        </label>
+        <label className={`row${others.length ? '' : ' quiet'}`}>
+          <input type="radio" name="lr-dest" disabled={!others.length} checked={mode === 'existente'} onChange={() => setMode('existente')} aria-label="Projeto existente" /> Projeto existente
+        </label>
+        {mode === 'existente' && (
+          <select value={other} onChange={(e) => setOther(e.target.value)} aria-label="Escolher projeto existente">
+            {others.map((p) => (
+              <option key={p.id} value={p.id} data-no-tr>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn" aria-label="Cancelar importação do catálogo" onClick={onCancel}>
+            Cancelar
+          </button>
+          <button className="btn primary" aria-label="Importar catálogo" disabled={!ok} onClick={go}>
+            Importar
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }

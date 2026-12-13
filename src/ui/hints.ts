@@ -75,6 +75,14 @@ export const HINTS: Record<string, string> = {
   "apagar workflow": "Apaga o workflow. As fotos já editadas não mudam.",
   "fechar sem salvar": "Fecha a janela sem guardar as mudanças.",
   "tirar do projeto": "Tira as fotos selecionadas deste projeto. Elas continuam na Biblioteca.",
+  "mover para o projeto": "Move as fotos selecionadas (uma ou várias) para o projeto escolhido. Dentro de um projeto, elas saem dele. Clique com o botão direito numa foto faz o mesmo.",
+  "novo projeto": "Cria um projeto novo para as fotos deste catálogo, com o nome que você escrever.",
+  "projeto atual": "Coloca as fotos do catálogo no projeto que está aberto na Biblioteca.",
+  "projeto existente": "Coloca as fotos do catálogo num projeto que você já criou.",
+  "nome do novo projeto": "Nome do projeto que vai receber as fotos do catálogo. Vem preenchido com o nome do catálogo.",
+  "escolher projeto existente": "Escolha o projeto que vai receber as fotos do catálogo.",
+  "cancelar importação do catálogo": "Fecha sem importar nada.",
+  "importar catálogo": "Importa as fotos do catálogo do Lightroom para o projeto escolhido e abre a Biblioteca só com elas.",
   "adicionar ao projeto": "Coloca as fotos selecionadas no projeto escolhido. Também dá para arrastar as fotos até o projeto na coluna da esquerda.",
   "cortar foto": "Liga a ferramenta de corte: a foto aparece inteira e você arrasta os cantos, as bordas ou o meio do retângulo. Atalho: R.",
   "concluir corte": "Termina o corte e mostra a foto já cortada. Atalhos: Enter, R ou ESC.",
@@ -456,6 +464,7 @@ export function shortcutOf(title: string | null): string | undefined {
 }
 
 const CTX_HINTS: Record<string, string> = {
+  "crie um projeto na coluna da esquerda para mover fotos": "Ainda não há projeto para onde mover. Use Novo projeto na coluna da esquerda.",
   "aplicar": "Aplica este preset na foto.",
   "renomear": "Muda o nome deste preset.",
   "exportar .xmp": "Salva este preset em .xmp, que abre no Lightroom e no Camera Raw.",
@@ -482,6 +491,7 @@ export function hintFor(el: Element): string | undefined {
     if (key.startsWith('editar workflow ')) return 'Abre o workflow para mudar o nome, o tema, a intensidade ou o preset.'
   }
   if (closestLabel(el, 'Tema do workflow')) return 'Usa o retoque deste tipo de trabalho como ponto de partida do workflow.'
+  if (el.closest('.ctx-menu') && key.startsWith('mover para ')) return 'Move as fotos selecionadas para este projeto. Se você está dentro de outro projeto, elas saem dele; continuam na Biblioteca.'
   if (el.closest('.ctx-menu') && CTX_HINTS[key]) return CTX_HINTS[key]
   if (el.closest('.family-cand')) return 'Usa os olhos abertos desta foto no lugar dos olhos fechados. A cor é igualada e a borda fica suave.'
   if (el.closest('.filter-grid')) return 'Passe o mouse para ver este filtro na foto; clique para aplicar. Ctrl+Z desfaz.'

@@ -1,6 +1,7 @@
 import { Tooltips } from './ui/Tooltip'
 import { CircleHelp, Aperture, CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal, Users } from 'lucide-react'
 import { Logo } from './ui/Logo'
+import { version as APP_VERSION } from '../package.json'
 import { HelpDialog } from './ui/Help'
 import { LANGS, applyLang, initialLang, type Lang } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -260,8 +261,11 @@ export default function App() {
     <div className={`app ${reduceTransparency ? 'reduce-transparency' : ''}`}>
       <Tooltips />
       <header className="glass topbar">
-        <div className="brand" role="img" aria-label="NORVA Pro">
-          <Logo full height={28} />
+        <div className="brand" role="img" aria-label={`NORVA Pro, versão ${APP_VERSION}`}>
+          <Logo full height={24} />
+          <span className="brand-ver" data-no-tr>
+            v{APP_VERSION}
+          </span>
         </div>
         <nav className="tabs" aria-label="Áreas de trabalho">
           {WORKSPACES.map((w) => (
