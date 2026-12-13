@@ -12,6 +12,10 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "retocar rosto": "Liga ou desliga o retoque de pele, olhos e dentes só neste rosto. Útil em fotos de grupo, para não retocar crianças ou quem não precisa.",
+  "abrir olhos do rosto": "Procura a mesma pessoa de olhos abertos em outras fotos da sequência e troca só a região dos olhos.",
+  "desfazer troca de olhos do rosto": "Volta aos olhos originais desta foto.",
+  "fotografia de família": "Inclui as escolhas de rostos retocados e os olhos trocados ao copiar ou sincronizar. Vem desligado porque cada foto tem as suas.",
   "selecionar objeto": "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno dele e aplica este pincel só no objeto.",
   "objeto": "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno e o ajuste local vale só nele. Depois, pinte ou apague para corrigir.",
   "novo ajuste por objeto": "Cria um ajuste local só para um objeto: arraste uma caixa em volta dele e a IA acha o contorno.",
@@ -457,6 +461,7 @@ export function hintFor(el: Element): string | undefined {
     if (key.startsWith('editar workflow ')) return 'Abre o workflow para mudar o nome, o tema, a intensidade ou o preset.'
   }
   if (closestLabel(el, 'Tema do workflow')) return 'Usa o retoque deste tipo de trabalho como ponto de partida do workflow.'
+  if (el.closest('.family-cand')) return 'Usa os olhos abertos desta foto no lugar dos olhos fechados. A cor é igualada e a borda fica suave.'
   if (el.closest('.filter-grid')) return 'Passe o mouse para ver este filtro na foto; clique para aplicar. Ctrl+Z desfaz.'
   if (closestLabel(el, 'Temas de filtros')) return 'Mostra os filtros deste tema.'
   if (el.closest('.locals-list')) return 'Seleciona este ajuste local para editar ou mover.'

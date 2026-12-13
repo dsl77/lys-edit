@@ -5,7 +5,14 @@ import { buildLocalMask } from './localMask'
 import { rawDevelop, rawPreview } from './raw'
 import type { Renderer } from './renderer'
 import { buildAreaMask, updateFill } from './areas'
+import { updateSwaps } from './family'
 import type { AssetMeta } from './types'
+
+/** Rostos que recebem o retoque (fotografia de família: o fotógrafo pode deixar alguns de fora). */
+export const retouchFaces = (asset: AssetMeta) => {
+  const skip = asset.adjustments.faceSkip
+  return skip?.length ? asset.faces?.filter((_, i) => !skip.includes(i)) : asset.faces
+}
 
 /** Carrega o original de uma foto no renderizador, revelando RAW pelo núcleo Rust quando preciso. */
 export async function loadIntoRenderer(
@@ -27,7 +34,7 @@ export async function loadIntoRenderer(
         .catch(() => undefined)
       if (quick && isCurrent()) {
         r.setImage(quick, limit)
-        r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height, asset.adjustments.maskEdits))
+        r.setFaceMask(buildFaceMask(retouchFaces(asset), r.width, r.height, asset.adjustments.maskEdits))
         r.setLocalMask(buildLocalMask(asset.adjustments.locals, r.width, r.height), asset.adjustments.locals?.length ?? 0)
         onQuick()
       }
@@ -38,7 +45,7 @@ export async function loadIntoRenderer(
     const d = await rawDevelop(src, Number.isFinite(limit) ? Math.min(r.maxTextureSize, limit * 2) : r.maxTextureSize, profile && new Uint8Array(profile.data))
     if (isCurrent()) {
       r.setImageHalf(d.data, d.width, d.height)
-      r.setFaceMask(buildFaceMask(asset.faces, d.width, d.height, asset.adjustments.maskEdits))
+      r.setFaceMask(buildFaceMask(retouchFaces(asset), d.width, d.height, asset.adjustments.maskEdits))
       r.setLocalMask(buildLocalMask(asset.adjustments.locals, d.width, d.height), asset.adjustments.locals?.length ?? 0)
       await loadExtras(r, asset, isCurrent)
     }
@@ -49,7 +56,7 @@ export async function loadIntoRenderer(
   const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' })
   if (isCurrent()) {
     r.setImage(bmp, limit)
-    r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height, asset.adjustments.maskEdits))
+    r.setFaceMask(buildFaceMask(retouchFaces(asset), r.width, r.height, asset.adjustments.maskEdits))
     r.setLocalMask(buildLocalMask(asset.adjustments.locals, r.width, r.height), asset.adjustments.locals?.length ?? 0)
   }
   bmp.close()
@@ -79,6 +86,14 @@ export async function loadExtras(r: Renderer, asset: AssetMeta, isCurrent: () =>
   // Retoque por área: máscara e preenchimento (remover objeto, tatuagem) na resolução carregada.
   if (isCurrent()) r.setAreaMask(buildAreaMask(adj.areas, r.width, r.height))
   if (isCurrent() && adj.areas?.length) await updateFill(r, adj.areas, isCurrent).catch(() => false)
+  // Fotografia de família: olhos abertos vindos de outra foto da sequência.
+  if (isCurrent() && adj.faceSwaps?.length) await updateSwaps(r, asset, swapSource, isCurrent).catch(() => false)
+}
+
+/** De onde vêm as outras fotos para a troca de olhos (o catálogo aberto registra aqui). */
+let swapSource: (id: string) => AssetMeta | undefined = () => undefined
+export function setSwapSource(f: (id: string) => AssetMeta | undefined) {
+  swapSource = f
 }
 
 /**
@@ -87,7 +102,7 @@ export async function loadExtras(r: Renderer, asset: AssetMeta, isCurrent: () =>
  */
 export async function refreshMasks(r: Renderer, asset: AssetMeta, withPerson: boolean, isCurrent: () => boolean = () => true) {
   const adj = asset.adjustments
-  r.setFaceMask(buildFaceMask(asset.faces, r.width, r.height, adj.maskEdits))
+  r.setFaceMask(buildFaceMask(retouchFaces(asset), r.width, r.height, adj.maskEdits))
   let person
   if (withPerson) {
     const thumb = await getThumbnail(asset.id)

@@ -110,6 +110,18 @@ export interface Adjustments {
   maskEdits: MaskEdit[]
   /** Editor de corpo: pinceladas de liquidificar (empurrar, afinar, engordar, restaurar). */
   liquify: LiquifyStroke[]
+  /** Fotografia de família: rostos (índices em faces) que ficam fora do retoque. */
+  faceSkip: number[]
+  /** Olhos fechados trocados pelos olhos abertos da mesma pessoa em outra foto da sequência. */
+  faceSwaps: FaceSwap[]
+}
+
+export interface FaceSwap {
+  /** Índice do rosto nesta foto. */
+  face: number
+  /** Foto de onde vêm os olhos e o índice do rosto nela. */
+  from: string
+  fromFace: number
 }
 
 export type LiquifyMode = 'empurrar' | 'afinar' | 'engordar' | 'restaurar'

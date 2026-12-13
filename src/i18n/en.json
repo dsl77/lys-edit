@@ -1304,5 +1304,18 @@
  "Pinte sobre a foto ou use Objeto para selecionar com uma caixa. Use Apagar para corrigir.": "Paint over the photo or use Object to select with a box. Use Erase to fix it.",
  "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No object found in that box. Try a tighter box around it.",
  "Limpar halo da borda": "Clean edge halo",
- "Tira a cor do fundo antigo que vaza no contorno da pessoa (o halo claro ou escuro em volta do cabelo e dos ombros).": "Removes the old background color bleeding into the person's outline (the light or dark halo around hair and shoulders)."
+ "Tira a cor do fundo antigo que vaza no contorno da pessoa (o halo claro ou escuro em volta do cabelo e dos ombros).": "Removes the old background color bleeding into the person's outline (the light or dark halo around hair and shoulders).",
+ "Liga ou desliga o retoque de pele, olhos e dentes só neste rosto. Útil em fotos de grupo, para não retocar crianças ou quem não precisa.": "Turns skin, eye and teeth retouching on or off for this face only. Useful in group photos, to skip children or anyone who does not need it.",
+ "Procura a mesma pessoa de olhos abertos em outras fotos da sequência e troca só a região dos olhos.": "Looks for the same person with open eyes in other photos of the sequence and replaces only the eye area.",
+ "Volta aos olhos originais desta foto.": "Goes back to this photo's original eyes.",
+ "Inclui as escolhas de rostos retocados e os olhos trocados ao copiar ou sincronizar. Vem desligado porque cada foto tem as suas.": "Includes the choice of retouched faces and swapped eyes when copying or syncing. Off by default because each photo has its own.",
+ "Usa os olhos abertos desta foto no lugar dos olhos fechados. A cor é igualada e a borda fica suave.": "Uses the open eyes from this photo in place of the closed eyes. Color is matched and the edge is soft.",
+ "Fotografia de família": "Family photography",
+ "Escolha quem recebe o retoque de pele e troque olhos fechados pelos olhos abertos da mesma pessoa em outra foto da sequência.": "Choose who gets skin retouching and replace closed eyes with the same person's open eyes from another photo in the sequence.",
+ "Sem retoque": "No retouch",
+ "Retocar": "Retouch",
+ "Olhos originais": "Original eyes",
+ "Abrir olhos": "Open eyes",
+ "Olhos abertos desta pessoa em outras fotos. Escolha um:": "This person's open eyes in other photos. Pick one:",
+ "Não achei esta pessoa de olhos abertos nas fotos tiradas até 5 minutos antes ou depois. Confira se as outras fotos já foram analisadas (Selecionar, IA).": "Could not find this person with open eyes in photos taken up to 5 minutes before or after. Check that the other photos were already analyzed (Select, AI)."
 }

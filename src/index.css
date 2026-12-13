@@ -584,3 +584,13 @@ input[type=range]:disabled { cursor: default; }
 .lib-form input:focus, .lib-form select:focus, .lib-project select:focus, .wf-box input:not([type=range]):focus, .wf-box select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .local-overlay.box-pick { cursor: crosshair; }
 .pick-box { fill: rgba(168, 240, 208, 0.12); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; }
+/* Fotografia de família */
+.family-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.family-face { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--line); background: rgba(17, 23, 25, 0.4); position: relative; }
+.family-face > .quiet { position: absolute; top: 6px; left: 8px; font-size: 11px; }
+.family-face.off .face-crop { opacity: 0.45; filter: grayscale(1); }
+.family-face .btn { width: 100%; justify-content: center; }
+.face-crop { display: block; border-radius: 10px; background-color: #142124; background-repeat: no-repeat; border: 1px solid var(--line-2); flex: none; }
+.family-pick { display: flex; flex-direction: column; gap: 6px; }
+.family-cand { padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
+.family-cand:hover, .family-cand:focus-visible { border-color: var(--accent); }

@@ -12,6 +12,8 @@ import { MASK_TARGETS } from '../core/faceMask'
 import { LIQUIFY_MODES } from '../core/liquify'
 import { pickObject } from '../core/objectSelect'
 import { BoxOverlay } from './BoxOverlay'
+import { FamilySection } from './FamilySection'
+import { updateSwaps } from '../core/family'
 import { saveBackground } from '../core/catalog'
 import { buildLocalMask } from '../core/localMask'
 import { AREA_KINDS, buildAreaMask, updateFill } from '../core/areas'
@@ -152,7 +154,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
   // O corte fica de fora por padrão: cada foto tem o seu enquadramento.
-  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>((Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).filter((g) => g !== 'corte' && g !== 'areas' && g !== 'mascaras' && g !== 'corpo'))
+  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>((Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).filter((g) => g !== 'corte' && g !== 'areas' && g !== 'mascaras' && g !== 'corpo' && g !== 'familia'))
   const [renderMs, setRenderMs] = useState<number>()
   const [maskTick, setMaskTick] = useState(0)
   const [localId, setLocalId] = useState<string>()
@@ -218,7 +220,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     }
   }
   // Máscaras ajustadas à mão: refaz só as máscaras da IA quando as pinceladas mudam.
-  const maskKey = JSON.stringify((adj?.maskEdits ?? []).map((m) => [m.target, m.strokes]))
+  const maskKey = JSON.stringify([(adj?.maskEdits ?? []).map((m) => [m.target, m.strokes]), adj?.faceSkip ?? []])
   const maskSeen = useRef({ id: '', key: '' })
   useEffect(() => {
     const r = rendererRef.current
@@ -251,6 +253,24 @@ export function EditorView({ api }: { api: CatalogApi }) {
     const label = LIQUIFY_MODES.find((m) => m.mode === bodyTool)?.label ?? ''
     change(`Corpo: ${label.toLowerCase()}`, { liquify: [...(adj.liquify ?? []), { mode: bodyTool, pts: st.pts, size: st.size, strength: bodyBrush.strength }] })
   }
+  // Fotografia de família: olhos trocados de outra foto, montados quando a escolha muda.
+  const swapKey = JSON.stringify(adj?.faceSwaps ?? [])
+  const swapSeen = useRef({ id: '', key: '' })
+  useEffect(() => {
+    const r = rendererRef.current
+    if (!asset) return
+    const seen = swapSeen.current
+    swapSeen.current = { id: asset.id, key: swapKey }
+    if (seen.id !== asset.id || seen.key === swapKey || !ready || !r || developing) return
+    let alive = true
+    updateSwaps(r, asset, (id) => assets.find((a) => a.id === id), () => alive)
+      .then((ch) => alive && ch && setMaskTick((t) => t + 1))
+      .catch((e) => notify(`Não foi possível trocar os olhos: ${(e as Error).message}`))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [swapKey, asset?.id])
   const setMaskTool = (k?: MaskTarget) => {
     setMaskToolState(k)
     if (k) {
@@ -1177,6 +1197,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
           </div>
           <Slider label="Nitidez" value={adj.sharpen} min={0} max={100} onChange={(v) => change('Nitidez', { sharpen: v })} />
         </details>
+        <FamilySection adj={adj} asset={asset} assets={assets} change={change} />
 
         {!simple && (
           <>

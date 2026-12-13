@@ -1249,5 +1249,18 @@
  "Pinte sobre a foto ou use Objeto para selecionar com uma caixa. Use Apagar para corrigir.": "Pinta sobre la foto o usa Objeto para seleccionar con una caja. Usa Borrar para corregir.",
  "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No encontré un objeto en esa caja. Prueba una caja más ajustada a su alrededor.",
  "Limpar halo da borda": "Limpiar halo del borde",
- "Tira a cor do fundo antigo que vaza no contorno da pessoa (o halo claro ou escuro em volta do cabelo e dos ombros).": "Quita el color del fondo antiguo que se filtra en el contorno de la persona (el halo claro u oscuro alrededor del cabello y los hombros)."
+ "Tira a cor do fundo antigo que vaza no contorno da pessoa (o halo claro ou escuro em volta do cabelo e dos ombros).": "Quita el color del fondo antiguo que se filtra en el contorno de la persona (el halo claro u oscuro alrededor del cabello y los hombros).",
+ "Liga ou desliga o retoque de pele, olhos e dentes só neste rosto. Útil em fotos de grupo, para não retocar crianças ou quem não precisa.": "Activa o desactiva el retoque de piel, ojos y dientes solo en este rostro. Útil en fotos de grupo, para no retocar niños o a quien no lo necesita.",
+ "Procura a mesma pessoa de olhos abertos em outras fotos da sequência e troca só a região dos olhos.": "Busca a la misma persona con los ojos abiertos en otras fotos de la secuencia y cambia solo la región de los ojos.",
+ "Volta aos olhos originais desta foto.": "Vuelve a los ojos originales de esta foto.",
+ "Inclui as escolhas de rostos retocados e os olhos trocados ao copiar ou sincronizar. Vem desligado porque cada foto tem as suas.": "Incluye la elección de rostros retocados y los ojos cambiados al copiar o sincronizar. Viene apagado porque cada foto tiene los suyos.",
+ "Usa os olhos abertos desta foto no lugar dos olhos fechados. A cor é igualada e a borda fica suave.": "Usa los ojos abiertos de esta foto en lugar de los ojos cerrados. El color se iguala y el borde queda suave.",
+ "Fotografia de família": "Fotografía de familia",
+ "Escolha quem recebe o retoque de pele e troque olhos fechados pelos olhos abertos da mesma pessoa em outra foto da sequência.": "Elige quién recibe el retoque de piel y cambia ojos cerrados por los ojos abiertos de la misma persona en otra foto de la secuencia.",
+ "Sem retoque": "Sin retoque",
+ "Retocar": "Retocar",
+ "Olhos originais": "Ojos originales",
+ "Abrir olhos": "Abrir ojos",
+ "Olhos abertos desta pessoa em outras fotos. Escolha um:": "Ojos abiertos de esta persona en otras fotos. Elige uno:",
+ "Não achei esta pessoa de olhos abertos nas fotos tiradas até 5 minutos antes ou depois. Confira se as outras fotos já foram analisadas (Selecionar, IA).": "No encontré a esta persona con los ojos abiertos en las fotos tomadas hasta 5 minutos antes o después. Verifica si las otras fotos ya fueron analizadas (Seleccionar, IA)."
 }

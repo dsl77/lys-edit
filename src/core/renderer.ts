@@ -135,6 +135,9 @@ uniform mat3 u_cal;
 uniform float u_shadowTint;
 uniform vec3 u_gradeMid, u_gradeGlobal;
 uniform float u_gradeMidAmt, u_gradeGlobalAmt, u_gradeBlend;
+uniform sampler2D u_swap0, u_swap1, u_swap2, u_swap3; // olhos trocados (fotografia de família)
+uniform vec4 u_swapRect[4];
+uniform int u_nSwap;
 uniform sampler2D u_warp; // editor de corpo: deslocamento (RG) em coordenadas da foto
 uniform int u_hasWarp;
 uniform sampler2D u_area; // R remover, G tatuagem, B roupa, A dissolver/recuperar
@@ -253,6 +256,24 @@ void main() {
     return;
   }
   vec3 src = texture(u_img, v_uv).rgb;
+  if (u_nSwap > 0) {
+    vec4 sw;
+    vec2 q;
+    q = (v_uv - u_swapRect[0].xy) / u_swapRect[0].zw;
+    if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) { sw = texture(u_swap0, q); src = mix(src, sw.rgb, sw.a); }
+    if (u_nSwap > 1) {
+      q = (v_uv - u_swapRect[1].xy) / u_swapRect[1].zw;
+      if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) { sw = texture(u_swap1, q); src = mix(src, sw.rgb, sw.a); }
+    }
+    if (u_nSwap > 2) {
+      q = (v_uv - u_swapRect[2].xy) / u_swapRect[2].zw;
+      if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) { sw = texture(u_swap2, q); src = mix(src, sw.rgb, sw.a); }
+    }
+    if (u_nSwap > 3) {
+      q = (v_uv - u_swapRect[3].xy) / u_swapRect[3].zw;
+      if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) { sw = texture(u_swap3, q); src = mix(src, sw.rgb, sw.a); }
+    }
+  }
   // Aberração cromática lateral: vermelho e azul voltam a coincidir com o verde nas bordas.
   if (u_ca != 0.0) {
     src.r = texture(u_img, 0.5 + (v_uv - 0.5) * (1.0 + u_ca * 0.004)).r;
@@ -653,6 +674,10 @@ export class Renderer {
   fillKey = ''
   private areaTex: WebGLTexture | null = null
   private warpTex: WebGLTexture | null = null
+  private swapTex: (WebGLTexture | null)[] = []
+  private swapRects: number[] = []
+  /** Chave dos olhos trocados carregados (fotografia de família). */
+  swapKey = ''
   private warpKey = ''
 
   /** Espaço de cor da saída: sRGB ou Display P3 (gamut maior, telas e celulares modernos). */
@@ -893,6 +918,11 @@ export class Renderer {
     this.fillTex = null
     this.fillKey = ''
     this.fillVer++
+    // Os olhos trocados também dependem da foto carregada.
+    for (const t of this.swapTex) if (t) this.gl.deleteTexture(t)
+    this.swapTex = []
+    this.swapRects = []
+    this.swapKey = ''
   }
 
   private clearHeal() {
@@ -947,6 +977,30 @@ export class Renderer {
   }
 
   /** Máscara das áreas pintadas (R remover, G tatuagem, B roupa, A dissolver/recuperar). */
+  /** Remendos dos olhos trocados (até 4), em pixels da foto carregada. */
+  setSwaps(list: { x: number; y: number; w: number; h: number; data: Float32Array }[], key: string) {
+    const gl = this.gl
+    for (const t of this.swapTex) if (t) gl.deleteTexture(t)
+    this.swapTex = []
+    this.swapRects = []
+    this.swapKey = key
+    for (const p of list.slice(0, 4)) {
+      const half = new Uint16Array(p.data.length)
+      for (let i = 0; i < p.data.length; i++) half[i] = toHalf(p.data[i])
+      const t = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, t)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, p.w, p.h, 0, gl.RGBA, gl.HALF_FLOAT, half)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      this.swapTex.push(t)
+      this.swapRects.push(p.x / this.width, p.y / this.height, p.w / this.width, p.h / this.height)
+    }
+  }
+
   /** Campo do editor de corpo: só refaz quando as pinceladas ou o tamanho da foto mudam. */
   private setWarp(a: Adjustments) {
     const gl = this.gl
@@ -1121,6 +1175,14 @@ export class Renderer {
     gl.uniform1f(this.u('u_deblur'), (a.deblur ?? 0) / 100)
     gl.uniform1f(this.u('u_restore'), (a.restoreOld ?? 0) / 100)
     this.setWarp(a)
+    const nSwap = this.swapTex.length
+    for (let k = 0; k < 4; k++) {
+      gl.activeTexture(gl.TEXTURE9 + k)
+      gl.bindTexture(gl.TEXTURE_2D, this.swapTex[k] ?? null)
+      gl.uniform1i(this.u(`u_swap${k}`), 9 + k)
+    }
+    if (nSwap) gl.uniform4fv(this.u('u_swapRect'), new Float32Array([...this.swapRects, ...new Array(16 - this.swapRects.length).fill(0)]))
+    gl.uniform1i(this.u('u_nSwap'), nSwap)
     gl.activeTexture(gl.TEXTURE8)
     gl.bindTexture(gl.TEXTURE_2D, this.warpTex)
     gl.uniform1i(this.u('u_warp'), 8)

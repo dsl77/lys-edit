@@ -81,6 +81,8 @@ export function defaultAdjustments(): Adjustments {
     areas: [],
     maskEdits: [],
     liquify: [],
+    faceSkip: [],
+    faceSwaps: [],
   }
 }
 
@@ -112,6 +114,8 @@ export function cloneAdjustments(a: Adjustments): Adjustments {
     curveG: [...(a.curveG ?? [0, 0, 255, 255])],
     curveB: [...(a.curveB ?? [0, 0, 255, 255])],
     areas: (a.areas ?? []).map((x) => ({ ...x, strokes: x.strokes.map((st) => ({ ...st, pts: [...st.pts] })) })),
+    faceSkip: [...(a.faceSkip ?? [])],
+    faceSwaps: (a.faceSwaps ?? []).map((x) => ({ ...x })),
     liquify: (a.liquify ?? []).map((x) => ({ ...x, pts: [...x.pts] })),
     maskEdits: (a.maskEdits ?? []).map((x) => ({ ...x, strokes: x.strokes.map((st) => ({ ...st, pts: [...st.pts] })) })),
   }
@@ -149,6 +153,7 @@ export const ADJUSTMENT_GROUPS = {
   areas: ['areas'],
   mascaras: ['maskEdits'],
   corpo: ['liquify'],
+  familia: ['faceSkip', 'faceSwaps'],
   perfil: ['cameraProfile'],
   corte: ['cropX', 'cropY', 'cropW', 'cropH', 'angle', 'rot90', 'flipH', 'flipV', 'cropAspect'],
 } as const satisfies Record<string, readonly (keyof Adjustments)[]>
@@ -174,6 +179,7 @@ export const GROUP_LABELS: Record<AdjustmentGroup, string> = {
   areas: 'Retoque por área',
   mascaras: 'Máscaras ajustadas',
   corpo: 'Editor de corpo',
+  familia: 'Fotografia de família',
   perfil: 'Perfil de câmera',
   fundo: 'Troca de fundo',
 }

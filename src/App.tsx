@@ -14,6 +14,7 @@ import { pushHistory } from './core/history'
 import { BatchView } from './ui/BatchView'
 import { CullingView } from './ui/CullingView'
 import { EditorView } from './ui/EditorView'
+import { setSwapSource } from './core/source'
 import { ImportView } from './ui/ImportView'
 import { PeopleView } from './ui/PeopleView'
 
@@ -51,6 +52,8 @@ export interface CatalogApi {
 export default function App() {
   const [assets, setAssetsState] = useState<AssetMeta[]>([])
   const [presets, setPresetsState] = useState<Preset[]>([])
+  // A troca de olhos (fotografia de família) busca a outra foto no catálogo aberto.
+  useEffect(() => setSwapSource((id) => assetsRef.current.find((a) => a.id === id)), [])
   const presetsRef = useRef(presets)
   presetsRef.current = presets
   const [loaded, setLoaded] = useState(false)
