@@ -5,7 +5,7 @@ import { copyVerified, readPhoto, type FileEntry } from './desktop'
 import { subfolderFor, type IngestSettings } from './ingest'
 import { detectFaces, signFaces } from './faces'
 import { exifDate, importProbe, isRawName, orientedSize, rawDevelopBitmap, rawInfo, rawPreview, type RawInfo, type RawSrc } from './raw'
-import type { AssetMeta, CameraInfo, Preset } from './types'
+import type { AssetMeta, CameraInfo, Preset, Project, Workflow } from './types'
 
 /**
  * Catálogo local no IndexedDB do navegador. Os originais nunca são alterados:
@@ -45,6 +45,19 @@ export async function loadPresets(): Promise<Preset[]> {
 
 export async function savePresets(presets: Preset[]) {
   await set(KEY_PRESETS, presets, store)
+}
+
+export async function loadProjects(): Promise<{ projects: Project[]; workflows: Workflow[] }> {
+  const [projects, workflows] = await Promise.all([get<Project[]>('projetos', store), get<Workflow[]>('workflows', store)])
+  return { projects: projects ?? [], workflows: workflows ?? [] }
+}
+
+export async function saveProjects(projects: Project[]) {
+  await set('projetos', projects, store)
+}
+
+export async function saveWorkflows(workflows: Workflow[]) {
+  await set('workflows', workflows, store)
 }
 
 /** Original da foto: lido da pasta do usuário (desktop) ou da cópia guardada no catálogo (navegador). */

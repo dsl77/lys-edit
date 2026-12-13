@@ -12,6 +12,24 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "todas as fotos": "Mostra todas as fotos do catálogo, de todos os projetos e pastas.",
+  "criar projeto": "Cria um projeto para um trabalho (ensaio, casamento, evento). As fotos selecionadas podem entrar nele já na criação.",
+  "nome do projeto": "Nome do trabalho, como aparece na lista de projetos.",
+  "workflow do projeto": "Workflow aplicado sozinho em toda foto que entrar neste projeto.",
+  "cancelar novo projeto": "Fecha sem criar o projeto.",
+  "novo nome do projeto": "Digite o novo nome e aperte Enter.",
+  "renomear projeto": "Muda o nome deste projeto.",
+  "apagar projeto": "Apaga só o projeto. As fotos continuam na Biblioteca, com as edições.",
+  "abrir esta pasta": "Abre esta pasta no Explorer (Windows) ou no Finder (Mac).",
+  "criar workflow": "Cria uma receita de retoque para um tipo de trabalho, para aplicar em projetos inteiros.",
+  "aplicar workflow": "Aplica este workflow nas fotos selecionadas ou, sem seleção, em todas as fotos do projeto aberto.",
+  "nome do workflow": "Nome do workflow, como aparece na lista.",
+  "preset do workflow": "Preset da sua galeria aplicado junto com o retoque do tema (opcional).",
+  "salvar workflow": "Guarda o workflow. Projetos que já usam este workflow passam a usar a versão nova nas próximas fotos.",
+  "apagar workflow": "Apaga o workflow. As fotos já editadas não mudam.",
+  "fechar sem salvar": "Fecha a janela sem guardar as mudanças.",
+  "tirar do projeto": "Tira as fotos selecionadas deste projeto. Elas continuam na Biblioteca.",
+  "adicionar ao projeto": "Coloca as fotos selecionadas no projeto escolhido. Também dá para arrastar as fotos até o projeto na coluna da esquerda.",
   "cortar foto": "Liga a ferramenta de corte: a foto aparece inteira e você arrasta os cantos, as bordas ou o meio do retângulo. Atalho: R.",
   "concluir corte": "Termina o corte e mostra a foto já cortada. Atalhos: Enter, R ou ESC.",
   "proporção do corte": "Formato do corte: Original mantém o da foto, Livre deixa mudar à vontade, e os outros seguem tamanhos de impressão e telas.",
@@ -282,6 +300,7 @@ export const HINTS: Record<string, string> = {
 
 /** Dicas dos controles deslizantes, pelo rótulo. */
 export const SLIDER_HINTS: Record<string, string> = {
+  "intensidade do retoque": "Quanto do retoque do tema entra: 100 é o tema completo, 50 é metade, 0 só o preset.",
   "entrada preto": "Tudo que estiver abaixo deste ponto vira preto. Aumenta o contraste nas sombras.",
   "entrada branco": "Tudo que estiver acima deste ponto vira branco. Aumenta o contraste nas luzes.",
   "meio-tom": "Clareia (acima de 1) ou escurece (abaixo de 1) os tons médios sem mexer no preto e no branco.",
@@ -391,6 +410,12 @@ export function hintFor(el: Element): string | undefined {
   if (el.closest('.cell')) return 'Clique para selecionar, Ctrl+clique para várias. Enter abre no editor; P escolhe, X rejeita, 1 a 5 dá estrelas.'
   if (el.closest('.strip')) return 'Clique para abrir esta foto. Ctrl+clique seleciona várias para sincronizar ajustes.'
   if (el.closest('.list') && (() => { const a = el.closest('aside'); return a ? ptAttr(a, 'aria-label')?.startsWith('Histórico') : false })()) return 'Volta a foto para este passo do histórico.'
+  if (el.closest('.lib-side')) {
+    if (key.startsWith('projeto ')) return 'Mostra as fotos deste projeto. Arraste fotos da grade para cá para incluir; clique duplo renomeia.'
+    if (key.startsWith('pasta ')) return 'Mostra só as fotos que estão nesta pasta do computador.'
+    if (key.startsWith('editar workflow ')) return 'Abre o workflow para mudar o nome, o tema, a intensidade ou o preset.'
+  }
+  if (closestLabel(el, 'Tema do workflow')) return 'Usa o retoque deste tipo de trabalho como ponto de partida do workflow.'
   if (el.closest('.filter-grid')) return 'Passe o mouse para ver este filtro na foto; clique para aplicar. Ctrl+Z desfaz.'
   if (closestLabel(el, 'Temas de filtros')) return 'Mostra os filtros deste tema.'
   if (el.closest('.locals-list')) return 'Seleciona este ajuste local para editar ou mover.'

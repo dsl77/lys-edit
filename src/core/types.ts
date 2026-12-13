@@ -225,3 +225,25 @@ export interface Preset {
   /** Campos originais do Lightroom, guardados para ajustes que o sistema ganhar depois. */
   lr?: Record<string, string>
 }
+
+/** Projeto: um trabalho (ensaio, casamento, evento) com suas fotos e, se quiser, um workflow. */
+export interface Project {
+  id: string
+  name: string
+  createdAt: number
+  assetIds: string[]
+  /** Workflow aplicado sozinho às fotos que entram no projeto. */
+  workflowId?: string
+}
+
+/** Workflow: receita de edição por tipo de trabalho (tema), com intensidade do retoque e preset opcional. */
+export interface Workflow {
+  id: string
+  name: string
+  theme: string
+  /** 0..100: quanto do retoque do tema entra. */
+  strength: number
+  /** Preset da galeria aplicado junto (opcional). */
+  presetId?: string
+  createdAt: number
+}

@@ -562,3 +562,21 @@ input[type=range]:disabled { cursor: default; }
 .filter-tile { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 10px; border: 1px solid var(--line); background: rgba(17, 23, 25, 0.45); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .filter-tile:hover, .filter-tile:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
 .filter-swatch { width: 26px; height: 26px; border-radius: 7px; flex: none; border: 1px solid var(--line-2); }
+
+/* Biblioteca: projetos, pastas e workflows */
+.lib-side { gap: 8px; }
+.lib-side .lib-head { flex-wrap: nowrap; }
+.lib-side .lib-head h3 { margin: 0; }
+.lib-side .list button.drop-on { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+.lib-form { display: flex; flex-direction: column; gap: 6px; }
+.lib-project { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: rgba(17, 23, 25, 0.4); border: 1px solid var(--line); }
+.lib-wf { display: flex; gap: 4px; align-items: stretch; }
+.lib-wf > button:first-child { flex: 1; min-width: 0; }
+.wf-box { max-width: 640px; }
+.wf-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.wf-theme { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(17, 23, 25, 0.45); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.wf-theme[aria-checked='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.wf-theme .quiet { font-size: 11px; }
+.lib-form input[type='text'], .lib-form input:not([type]), .lib-form select, .lib-project select, .wf-box input:not([type]), .wf-box select, .lib-sort select { background: rgba(0,0,0,0.25); border: 1px solid var(--line-2); border-radius: 10px; min-height: 34px; padding: 0 10px; color: inherit; width: 100%; min-width: 0; }
+.lib-sort select { width: auto; min-height: 30px; }
+.lib-form input:focus, .lib-form select:focus, .lib-project select:focus, .wf-box input:not([type=range]):focus, .wf-box select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }

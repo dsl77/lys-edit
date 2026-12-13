@@ -1,9 +1,12 @@
-import { Grid2x2, Maximize2, Columns2, LayoutDashboard, Trash2, ArrowDownUp, Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, Star, X } from 'lucide-react'
+import { FolderMinus, FolderInput, Grid2x2, Maximize2, Columns2, LayoutDashboard, Trash2, ArrowDownUp, Heart, MessageSquare, Link2, Unlink, AlertTriangle, Check, Crown, EyeOff, Gauge, ScanFace, Sparkles, Star, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { BLINK_CLOSED } from '../core/analysis'
-import { analyzeMissingFaces, regroup, removeAssets } from '../core/catalog'
-import { isDesktop, pickFolders, scanPaths, trashPhotos } from '../core/desktop'
+import { analyzeMissingFaces, loadProjects, regroup, removeAssets, saveProjects, saveWorkflows } from '../core/catalog'
+import { isDesktop, openFolder, pickFolders, scanPaths, trashPhotos } from '../core/desktop'
+import { applyWorkflow, dirOf, pruneProjects } from '../core/projects'
+import { LibrarySidebar, type LibScope } from './LibrarySidebar'
+import type { Project, Workflow } from '../core/types'
 import { forgetThumbs } from './useThumb'
 import { matchMoved } from '../core/ingest'
 import { viewableBlob } from '../core/source'
@@ -26,7 +29,7 @@ const FILTERS: [Filter, string][] = [
 ]
 
 
-function Cell({ asset, active, selected, missing, onClick, onOpen }: { asset: AssetMeta; active: boolean; selected: boolean; missing?: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void }) {
+function Cell({ asset, active, selected, missing, onClick, onOpen, onDrag }: { asset: AssetMeta; active: boolean; selected: boolean; missing?: boolean; onClick: (e: React.MouseEvent) => void; onOpen: () => void; onDrag: (e: React.DragEvent) => void }) {
   const url = useThumb(asset.id)
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -39,6 +42,8 @@ function Cell({ asset, active, selected, missing, onClick, onOpen }: { asset: As
       className={`cell ${active ? 'active' : ''} ${selected ? 'selected' : ''} ${asset.flag === 'reject' ? 'rejected' : ''}`}
       onClick={onClick}
       onDoubleClick={onOpen}
+      draggable
+      onDragStart={onDrag}
       aria-label={`${asset.name}, ${asset.rating} estrelas${asset.flag === 'pick' ? ', escolhida' : asset.flag === 'reject' ? ', rejeitada' : ''}`}
       aria-pressed={selected}
     >
@@ -201,6 +206,48 @@ export function CullingView({ api }: { api: CatalogApi }) {
   }
   const sizes = useMemo(() => groupSizes(assets), [assets])
 
+  // Projetos e workflows (guardados no catálogo).
+  const [projects, setProjectsState] = useState<Project[]>([])
+  const [workflows, setWorkflowsState] = useState<Workflow[]>([])
+  const [scope, setScopeState] = useState<LibScope>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('lys:biblioteca-escopo') ?? '') as LibScope
+    } catch {
+      return { kind: 'todas' }
+    }
+  })
+  const setScope = (s: LibScope) => {
+    setScopeState(s)
+    localStorage.setItem('lys:biblioteca-escopo', JSON.stringify(s))
+  }
+  useEffect(() => {
+    void loadProjects().then(({ projects, workflows }) => {
+      setProjectsState(projects)
+      setWorkflowsState(workflows)
+    })
+  }, [])
+  const setProjects = (p: Project[]) => {
+    setProjectsState(p)
+    void saveProjects(p)
+  }
+  const setWorkflows = (w: Workflow[]) => {
+    setWorkflowsState(w)
+    void saveWorkflows(w)
+  }
+  const scopeProject = scope.kind === 'projeto' ? projects.find((p) => p.id === scope.id) : undefined
+  const scopeIds = useMemo(() => (scopeProject ? new Set(scopeProject.assetIds) : undefined), [scopeProject])
+  const inScope = (a: AssetMeta) => (scope.kind === 'projeto' ? !!scopeIds?.has(a.id) : scope.kind === 'pasta' ? !!a.path && dirOf(a.path) === scope.dir : true)
+  const addToProject = (id: string, ids: string[]) => {
+    const p = projects.find((x) => x.id === id)
+    if (!p) return
+    const have = new Set(p.assetIds)
+    const fresh = ids.filter((x) => !have.has(x))
+    setProjects(projects.map((x) => (x.id === id ? { ...x, assetIds: [...x.assetIds, ...fresh] } : x)))
+    const wf = workflows.find((w) => w.id === p.workflowId)
+    if (wf && fresh.length) updateMany(fresh, (a) => applyWorkflow(a, wf, api.presets))
+    notify(fresh.length ? `${fresh.length} ${fresh.length === 1 ? 'foto entrou' : 'fotos entraram'} no projeto ${p.name}${wf ? ` com o workflow ${wf.name}` : ''}.` : 'Essas fotos já estavam no projeto.')
+  }
+
   const matches = (a: AssetMeta, filter: Filter) => {
       switch (filter) {
         case 'escolhidas':
@@ -231,15 +278,15 @@ export function CullingView({ api }: { api: CatalogApi }) {
         nota: (a, b) => (b.analysis?.score ?? 0) - (a.analysis?.score ?? 0),
         tipo: (a, b) => ext(a.name).localeCompare(ext(b.name)),
       }
-      return [...assets].sort((a, b) => by[sortBy](a, b) || a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)).filter((a) => matches(a, filter))
+      return [...assets].sort((a, b) => by[sortBy](a, b) || a.capturedAt - b.capturedAt || a.name.localeCompare(b.name)).filter((a) => inScope(a) && matches(a, filter))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [assets, filter, sizes, sortBy],
+    [assets, filter, sizes, sortBy, scope, scopeIds],
   )
   const counts = useMemo(
-    () => Object.fromEntries(FILTERS.map(([id]) => [id, assets.filter((a) => matches(a, id)).length])) as Record<Filter, number>,
+    () => Object.fromEntries(FILTERS.map(([id]) => [id, assets.filter((a) => inScope(a) && matches(a, id)).length])) as Record<Filter, number>,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [assets, sizes],
+    [assets, sizes, scope, scopeIds],
   )
 
   const missingFaces = assets.filter((a) => a.faces === undefined).length
@@ -366,6 +413,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
     const ids = new Set(list.map((a) => a.id))
     await removeAssets([...ids])
     forgetThumbs([...ids])
+    if (projects.some((p) => p.assetIds.some((x) => ids.has(x)))) setProjects(pruneProjects(projects, new Set(assets.filter((a) => !ids.has(a.id)).map((a) => a.id))))
     const next = visible.find((a) => !ids.has(a.id))
     setAssets((prev) => regroup(prev.filter((a) => !ids.has(a.id))))
     setSelection(new Set(next ? [next.id] : []))
@@ -403,8 +451,56 @@ export function CullingView({ api }: { api: CatalogApi }) {
   const groupMates = active?.groupId ? assets.filter((a) => a.groupId === active.groupId) : []
   const an = active?.analysis
 
+  const dragCells = (a: AssetMeta, e: React.DragEvent) => {
+    const ids = selection.has(a.id) && selection.size > 1 ? [...selection] : [a.id]
+    e.dataTransfer.setData('application/x-norva-fotos', ids.join(','))
+    e.dataTransfer.effectAllowed = 'copy'
+  }
+  const applyWf = (id: string) => {
+    const wf = workflows.find((w) => w.id === id)
+    if (!wf) return
+    const ids = scopeProject && selection.size <= 1 ? scopeProject.assetIds : targets()
+    if (!ids.length) return notify('Selecione as fotos ou abra um projeto para aplicar o workflow.')
+    updateMany(ids, (a) => applyWorkflow(a, wf, api.presets))
+    notify(`Workflow ${wf.name} aplicado em ${ids.length} ${ids.length === 1 ? 'foto' : 'fotos'}. Ctrl+Z no editor desfaz foto a foto.`)
+  }
+
   return (
     <div className="workspace">
+      <LibrarySidebar
+        assets={assets}
+        scope={scopeProject || scope.kind !== 'projeto' ? scope : { kind: 'todas' }}
+        setScope={setScope}
+        projects={projects}
+        workflows={workflows}
+        presets={api.presets}
+        selectedCount={selection.size}
+        onCreateProject={(name, workflowId, withSel) => {
+          const ids = withSel ? [...selection] : []
+          const p: Project = { id: crypto.randomUUID(), name, createdAt: Date.now(), assetIds: ids, workflowId }
+          setProjects([...projects, p])
+          setScope({ kind: 'projeto', id: p.id })
+          const wf = workflows.find((w) => w.id === workflowId)
+          if (wf && ids.length) updateMany(ids, (a) => applyWorkflow(a, wf, api.presets))
+          notify(`Projeto ${name} criado${ids.length ? ` com ${ids.length} ${ids.length === 1 ? 'foto' : 'fotos'}` : ''}.`)
+        }}
+        onRenameProject={(id, name) => setProjects(projects.map((p) => (p.id === id ? { ...p, name } : p)))}
+        onDeleteProject={(id) => {
+          const p = projects.find((x) => x.id === id)
+          setProjects(projects.filter((x) => x.id !== id))
+          setScope({ kind: 'todas' })
+          notify(`Projeto ${p?.name ?? ''} apagado. As fotos continuam na Biblioteca.`)
+        }}
+        onSetProjectWorkflow={(id, workflowId) => setProjects(projects.map((p) => (p.id === id ? { ...p, workflowId } : p)))}
+        onDropToProject={addToProject}
+        onSaveWorkflow={(w) => setWorkflows(workflows.some((x) => x.id === w.id) ? workflows.map((x) => (x.id === w.id ? w : x)) : [...workflows, w])}
+        onDeleteWorkflow={(id) => {
+          setWorkflows(workflows.filter((w) => w.id !== id))
+          setProjects(projects.map((p) => (p.workflowId === id ? { ...p, workflowId: undefined } : p)))
+        }}
+        onApplyWorkflow={applyWf}
+        onOpenFolder={isDesktop() ? (dir) => void openFolder(dir).catch((e) => notify(String(e))) : undefined}
+      />
       <main className="main">
         <div className="glass toolbar">
           {FILTERS.map(([id, label]) => (
@@ -473,7 +569,7 @@ export function CullingView({ api }: { api: CatalogApi }) {
         ) : (
           <div className="grid" style={{ ['--thumb' as string]: `${thumbSize}px` }} role="grid" aria-label="Fotos">
             {visible.map((a) => (
-              <Cell key={a.id} asset={a} active={a.id === active?.id} selected={selection.has(a.id)} missing={api.missing.has(a.id)} onClick={(e) => clickCell(a, e)} onOpen={() => api.go('editar')} />
+              <Cell key={a.id} asset={a} active={a.id === active?.id} selected={selection.has(a.id)} missing={api.missing.has(a.id)} onClick={(e) => clickCell(a, e)} onOpen={() => api.go('editar')} onDrag={(e) => dragCells(a, e)} />
             ))}
             {!visible.length && <div className="empty">Nenhuma foto neste filtro.</div>}
           </div>
@@ -514,6 +610,41 @@ export function CullingView({ api }: { api: CatalogApi }) {
             {selection.size > 1 ? `${selection.size} selecionadas de ${visible.length}` : `${visible.length} ${visible.length === 1 ? 'foto' : 'fotos'}`}
           </span>
           <span className="spacer" />
+          {scopeProject ? (
+            <button
+              className="btn small"
+              aria-label="Tirar do projeto"
+              disabled={!active}
+              onClick={() => {
+                const ids = new Set(targets())
+                setProjects(projects.map((p) => (p.id === scopeProject.id ? { ...p, assetIds: p.assetIds.filter((x) => !ids.has(x)) } : p)))
+                notify(`${ids.size} ${ids.size === 1 ? 'foto saiu' : 'fotos saíram'} do projeto. Continuam na Biblioteca.`)
+              }}
+            >
+              <FolderMinus size={14} /> Tirar do projeto
+            </button>
+          ) : (
+            projects.length > 0 && (
+              <label className="row quiet lib-sort">
+                <FolderInput size={14} />
+                <select
+                  aria-label="Adicionar ao projeto"
+                  value=""
+                  disabled={!active}
+                  onChange={(e) => {
+                    if (e.target.value) addToProject(e.target.value, targets())
+                  }}
+                >
+                  <option value="">Adicionar ao projeto…</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id} data-no-tr>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          )}
           <button className="btn small" aria-label="Remover fotos" disabled={!active} onClick={askRemove}>
             <Trash2 size={14} /> Remover
           </button>
