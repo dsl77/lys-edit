@@ -2,7 +2,7 @@ import { Columns2, Expand, ImagePlus, Moon, Scan, Shrink, SquareSplitHorizontal,
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, baseWithGeometry, defaultAdjustments, GEOMETRY_KEYS, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
-import { CalibrationSection, CropOverlay, CropSection, CurvesSection, DetailSection, FiltersSection, GradingSection, LensSection } from './AdjustSections'
+import { AiRetouchSection, CalibrationSection, CropOverlay, CropSection, CurvesSection, DetailSection, FiltersSection, GradingSection, LensSection } from './AdjustSections'
 import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/history'
 import { Renderer } from '../core/renderer'
 import { autoAdjust, faceLuma } from '../core/auto'
@@ -10,6 +10,8 @@ import { mainFaces } from '../core/faces'
 import { loadBackground, loadExtras, loadIntoRenderer } from '../core/source'
 import { saveBackground } from '../core/catalog'
 import { buildLocalMask } from '../core/localMask'
+import { AREA_KINDS, buildAreaMask, updateFill } from '../core/areas'
+import type { AreaKind } from '../core/types'
 import { LocalOverlay } from './LocalOverlay'
 import { LocalsSection } from './LocalsSection'
 import { SpotOverlay, SpotsSection } from './SpotOverlay'
@@ -59,6 +61,9 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [imgSize, setImgSize] = useState<Size>()
   const [srcSize, setSrcSize] = useState<Size>()
   const [cropTool, setCropTool] = useState(false)
+  const [areaTool, setAreaToolState] = useState<AreaKind>()
+  const [areaBrush, setAreaBrush] = useState({ size: 20, erase: false })
+  const [filling, setFilling] = useState(false)
   const [zoom, setZoom] = useState<number | null>(null)
   const [pan, setPan] = useState<Pan>({ x: 0, y: 0 })
   const [compare, setCompare] = useState<'off' | 'split' | 'lado' | 'ref'>('off')
@@ -138,7 +143,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
   // O corte fica de fora por padrão: cada foto tem o seu enquadramento.
-  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>((Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).filter((g) => g !== 'corte'))
+  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>((Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).filter((g) => g !== 'corte' && g !== 'areas'))
   const [renderMs, setRenderMs] = useState<number>()
   const [maskTick, setMaskTick] = useState(0)
   const [localId, setLocalId] = useState<string>()
@@ -171,6 +176,44 @@ export function EditorView({ api }: { api: CatalogApi }) {
     r.setLocalMask(buildLocalMask(ls, r.width, r.height), ls.length)
   }, [ready, localKey])
 
+
+  // Retoque por área: máscara na hora; o preenchimento (remover/tatuagem) roda em segundo plano.
+  const areaKey = JSON.stringify((adj?.areas ?? []).map((a) => [a.kind, a.amount, a.strokes]))
+  const areasRef = useRef(adj?.areas)
+  areasRef.current = adj?.areas
+  useEffect(() => {
+    const r = rendererRef.current
+    if (!ready || !r || developing) return
+    r.setAreaMask(buildAreaMask(areasRef.current, r.width, r.height))
+    setMaskTick((t) => t + 1)
+    let alive = true
+    setFilling(true)
+    updateFill(r, areasRef.current, () => alive)
+      .then((changed) => alive && changed && setMaskTick((t) => t + 1))
+      .catch((e) => notify(`Não foi possível preencher a área: ${(e as Error).message}`))
+      .finally(() => alive && setFilling(false))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, developing, areaKey])
+  const setAreaTool = (k?: AreaKind) => {
+    setAreaToolState(k)
+    if (k) {
+      setSpotTool(false)
+      setSpotId(undefined)
+      setLocalId(undefined)
+      setCropTool(false)
+    }
+  }
+  const addAreaStroke = (st: import('../core/types').Stroke) => {
+    if (!adj || !areaTool) return
+    const list = adj.areas ?? []
+    const info = AREA_KINDS.find((k) => k.kind === areaTool)!
+    const cur = list.find((a) => a.kind === areaTool)
+    const next = cur ? list.map((a) => (a.kind === areaTool ? { ...a, strokes: [...a.strokes, st] } : a)) : [...list, { id: crypto.randomUUID(), kind: areaTool, strokes: [st], amount: info.amount }]
+    change(info.label, { areas: next })
+  }
 
   // Cria o renderizador uma vez.
   useEffect(() => {
@@ -223,7 +266,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
 
   // Geometria da prévia: cortando, a foto aparece inteira (já endireitada); com pincéis,
   // manchas ou ajustes locais, aparece a original inteira, onde eles são desenhados.
-  const geometry: 'on' | 'tool' | 'off' = cropTool ? 'tool' : spotTool || spotId || localId ? 'off' : 'on'
+  const geometry: 'on' | 'tool' | 'off' = cropTool ? 'tool' : spotTool || spotId || localId || areaTool ? 'off' : 'on'
   const geoKey = adj ? JSON.stringify([geometry, ...GEOMETRY_KEYS.map((k) => adj[k]), adj.lensDistortion]) : ''
   useEffect(() => {
     beforeStale.current = true
@@ -351,6 +394,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     if (v) {
       setLocalId(undefined)
       setCropTool(false)
+      setAreaToolState(undefined)
     } else setSpotId(undefined)
   }
   const toggleCropTool = (v: boolean) => {
@@ -359,6 +403,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       setSpotTool(false)
       setSpotId(undefined)
       setLocalId(undefined)
+      setAreaToolState(undefined)
       setZoom(null)
       setPan({ x: 0, y: 0 })
     }
@@ -559,6 +604,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'h') toggleSpotTool(!spotTool)
       else if (!mod && k === 'r') toggleCropTool(!cropTool)
       else if ((k === 'escape' || k === 'enter') && cropTool) toggleCropTool(false)
+      else if (k === 'escape' && areaTool) setAreaTool(undefined)
       else if (k === 'escape' && (spotTool || spotId)) {
         // ESC desliga o pincel de manchas e solta a mancha selecionada.
         toggleSpotTool(false)
@@ -776,6 +822,16 @@ export function EditorView({ api }: { api: CatalogApi }) {
             </div>
           )}
           {ready && cropTool && box && srcSize && <CropOverlay box={box} adj={adj} src={srcSize} change={change} />}
+          {ready && !before && areaTool && (
+            <LocalOverlay
+              canvas={canvasRef.current}
+              layout={layoutKey}
+              local={{ id: 'area', kind: 'brush', x1: 0, y1: 0, x2: 0, y2: 0, rx: 0, ry: 0, feather: 0, invert: false, strokes: [], exposure: 0, contrast: 0, temperature: 0, tint: 0, saturation: 0, sharpen: 0 }}
+              brush={areaBrush}
+              onChange={() => {}}
+              onStroke={addAreaStroke}
+            />
+          )}
           {ready && !before && (spotTool || selectedSpot) && (
             <SpotOverlay
               canvas={canvasRef.current}
@@ -1106,6 +1162,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
         )}
 
         <div className="divider" />
+        <AiRetouchSection adj={adj} change={change} hasFaces={hasFaces} tool={areaTool} setTool={setAreaTool} brush={areaBrush} setBrush={setAreaBrush} filling={filling} />
+        <div className="divider" />
         <SpotsSection
           active={spotTool}
           setActive={toggleSpotTool}
@@ -1125,7 +1183,10 @@ export function EditorView({ api }: { api: CatalogApi }) {
           selectedId={localId}
           onSelect={(id) => {
             setLocalId(id)
-            if (id) toggleSpotTool(false)
+            if (id) {
+              toggleSpotTool(false)
+              setAreaToolState(undefined)
+            }
           }}
           brush={brush}
           setBrush={setBrush}

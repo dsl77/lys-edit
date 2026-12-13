@@ -98,6 +98,23 @@ export interface Adjustments {
   flipH: boolean
   flipV: boolean
   cropAspect: string // 'original', 'livre' ou 'L:A'
+  // Retoque IA automático (0..100)
+  redEye: number
+  glassesGlare: number
+  deblur: number
+  restoreOld: number
+  /** Retoque por área pintada: remover objeto, tatuagem, roupa, dissolver, recuperar. */
+  areas: AreaFix[]
+}
+
+export type AreaKind = 'remover' | 'tatuagem' | 'roupa' | 'dissolver' | 'recuperar'
+
+export interface AreaFix {
+  id: string
+  kind: AreaKind
+  strokes: Stroke[]
+  /** 0..100: força (dissolver, roupa, tatuagem). */
+  amount: number
 }
 
 /**

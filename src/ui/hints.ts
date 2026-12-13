@@ -12,6 +12,16 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "remover objeto": "Pincel: pinte sobre um objeto, pessoa ou fio e ele some, preenchido com a textura em volta. Tudo roda no computador, sem enviar a foto.",
+  "remover tatuagem": "Pincel: pinte sobre a tatuagem; a tinta some e a textura da pele (poros) é mantida.",
+  "desamassar roupa": "Pincel: pinte sobre dobras e amassados da roupa; as sombras das dobras somem e o tecido continua com textura.",
+  "dissolver retoque": "Pincel: atenua os retoques (pele, nitidez, detalhe) onde for pintado. A força define quanto volta ao original.",
+  "recuperar original": "Pincel: devolve a foto original (sem retoque de pele, nitidez e detalhe) onde for pintado.",
+  "apagar pincelada": "Liga o modo de apagar: pinte por cima para tirar parte do pincel de área.",
+  "apagando pincelada": "Modo de apagar ligado. Clique para voltar a pintar.",
+  "limpar este pincel": "Apaga todas as pinceladas deste pincel de área nesta foto.",
+  "retoque ia": "Inclui as correções automáticas (olhos vermelhos, óculos, foto desfocada, restauração) ao copiar, sincronizar ou salvar preset.",
+  "retoque por área": "Inclui as pinceladas de área ao copiar ou sincronizar. Vem desligado porque cada foto tem as suas.",
   "importar catálogo do lightroom": "Traz um catálogo do Lightroom Classic: as fotos continuam nas pastas e chegam com estrelas, escolhidas/rejeitadas e ajustes de revelação. Coleções viram projetos. O catálogo só é lido, nunca alterado.",
   "todas as fotos": "Mostra todas as fotos do catálogo, de todos os projetos e pastas.",
   "criar projeto": "Cria um projeto para um trabalho (ensaio, casamento, evento). As fotos selecionadas podem entrar nele já na criação.",
@@ -301,6 +311,12 @@ export const HINTS: Record<string, string> = {
 
 /** Dicas dos controles deslizantes, pelo rótulo. */
 export const SLIDER_HINTS: Record<string, string> = {
+  "olhos vermelhos": "Tira o vermelho do flash nas pupilas, nos olhos que a IA encontrou.",
+  "reflexo nos óculos": "Diminui os reflexos claros nas lentes dos óculos, em volta dos olhos encontrados pela IA.",
+  "corrigir foto desfocada": "Recupera nitidez de fotos levemente fora de foco ou tremidas, sem criar halos.",
+  "restaurar foto antiga": "Para fotos antigas digitalizadas: tira poeira e riscos pequenos e corrige o amarelado ou desbotado.",
+  "tamanho do pincel de área": "Tamanho do pincel de área sobre a foto.",
+  "força do pincel de área": "Quanto do efeito deste pincel entra na área pintada.",
   "intensidade do retoque": "Quanto do retoque do tema entra: 100 é o tema completo, 50 é metade, 0 só o preset.",
   "entrada preto": "Tudo que estiver abaixo deste ponto vira preto. Aumenta o contraste nas sombras.",
   "entrada branco": "Tudo que estiver acima deste ponto vira branco. Aumenta o contraste nas luzes.",

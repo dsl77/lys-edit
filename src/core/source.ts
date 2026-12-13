@@ -4,6 +4,7 @@ import { personMask } from './faces'
 import { buildLocalMask } from './localMask'
 import { rawDevelop, rawPreview } from './raw'
 import type { Renderer } from './renderer'
+import { buildAreaMask, updateFill } from './areas'
 import type { AssetMeta } from './types'
 
 /** Carrega o original de uma foto no renderizador, revelando RAW pelo núcleo Rust quando preciso. */
@@ -75,6 +76,9 @@ export async function loadExtras(r: Renderer, asset: AssetMeta, isCurrent: () =>
     if (thumb) person = await personMask(asset.id, thumb)
   }
   if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height))
+  // Retoque por área: máscara e preenchimento (remover objeto, tatuagem) na resolução carregada.
+  if (isCurrent()) r.setAreaMask(buildAreaMask(adj.areas, r.width, r.height))
+  if (isCurrent() && adj.areas?.length) await updateFill(r, adj.areas, isCurrent).catch(() => false)
 }
 
 /** Imagem de fundo da troca de fundo (só decodifica quando muda). */

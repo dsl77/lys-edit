@@ -61,6 +61,9 @@ uniform vec3 u_src[32];  // deslocamento da origem (uv) e modo (1 = corrigir)
 uniform float u_aspect;  // altura / largura
 uniform float u_maxLod;
 uniform float u_width;
+uniform sampler2D u_fill; // preenchimento de remover objeto/tatuagem (alfa negativo = tatuagem)
+uniform vec4 u_fillRect;
+uniform int u_hasFill;
 
 vec3 ring(vec2 c, float r, float lod) {
   vec3 a = vec3(0.0);
@@ -89,6 +92,23 @@ void main() {
     }
     c = mix(c, col, w);
   }
+  if (u_hasFill == 1) {
+    vec2 f = (v_uv - u_fillRect.xy) / u_fillRect.zw;
+    if (f.x >= 0.0 && f.y >= 0.0 && f.x <= 1.0 && f.y <= 1.0) {
+      vec4 t = texture(u_fill, f);
+      float w = clamp(abs(t.a), 0.0, 1.0);
+      if (w > 0.0) {
+        vec3 col = t.rgb;
+        // Tatuagem: devolve a textura fina da pele (poros), sem os traços de tinta.
+        if (t.a < 0.0) {
+          vec3 o0 = textureLod(u_img, v_uv, 0.0).rgb;
+          vec3 o1 = textureLod(u_img, v_uv, min(u_maxLod, 1.5)).rgb;
+          col += vec3(clamp(dot(o0 - o1, vec3(0.2126, 0.7152, 0.0722)), -0.025, 0.025));
+        }
+        c = mix(c, col, w);
+      }
+    }
+  }
   o = vec4(max(c, 0.0), 1.0);
 }`
 
@@ -114,6 +134,9 @@ uniform mat3 u_cal;
 uniform float u_shadowTint;
 uniform vec3 u_gradeMid, u_gradeGlobal;
 uniform float u_gradeMidAmt, u_gradeGlobalAmt, u_gradeBlend;
+uniform sampler2D u_area; // R remover, G tatuagem, B roupa, A dissolver/recuperar
+uniform int u_hasArea;
+uniform float u_redEye, u_glare, u_deblur, u_restore;
 uniform sampler2D u_img;
 uniform sampler2D u_face; // máscaras da IA de rostos: R pele, G olhos, B dentes, A detalhes
 uniform int u_hasFace;
@@ -247,6 +270,26 @@ void main() {
   vec4 extra = u_hasExtra == 1 ? texture(u_extra, v_uv) : vec4(0.0, 1.0, 0.0, 1.0);
   float person = extra.g;
 
+  // Restauração de foto antiga: poeira e riscos (pontos muito diferentes do entorno) somem.
+  if (u_restore > 0.0 && u_maxLod > 0.0) {
+    vec3 b = blurAt(v_uv, min(u_maxLod, 1.0 + log2(u_scale)));
+    float d = abs(luma(src) - luma(b));
+    src = mix(src, b, smoothstep(0.06, 0.16, d) * u_restore);
+  }
+  // Foto desfocada: realce em duas escalas, com limite para não criar halos.
+  if (u_deblur > 0.0 && u_maxLod > 0.0) {
+    vec3 b1 = blurAt(v_uv, min(u_maxLod, 0.4 + log2(u_scale) * 0.5));
+    vec3 b2 = blurAt(v_uv, min(u_maxLod, 1.6 + log2(u_scale)));
+    src += clamp((src - b1) * 1.8 + (b1 - b2) * 0.9, -0.12, 0.12) * u_deblur;
+  }
+  vec4 area = u_hasArea == 1 ? texture(u_area, v_uv) : vec4(0.0);
+  // Desamassar roupa: tira as dobras (sombras médias) e mantém o tecido fino.
+  if (area.b > 0.0 && u_maxLod > 0.0) {
+    vec3 fine = blurAt(v_uv, min(u_maxLod, 0.8 + log2(u_scale) * 0.5));
+    vec3 big = blurAt(v_uv, min(u_maxLod, 4.0 + log2(u_scale)));
+    src = mix(src, big + (src - fine), area.b);
+  }
+
   // Desfoque de fundo: amostra um disco nos níveis reduzidos (mipmaps) da imagem e
   // mistura pela máscara de pessoa. Barato mesmo em fotos grandes.
   if (u_bgBlur > 0.0 && person < 0.999) {
@@ -275,6 +318,7 @@ void main() {
     float c = 0.5 - u_bgEdge * 0.35;
     src = mix(bg, src, smoothstep(c - 0.18, c + 0.18, person));
   }
+  vec3 orig = src;
   // Pesos dos ajustes locais neste pixel, já combinados.
   vec4 lw = u_nLocal > 0 ? texture(u_local, v_uv) : vec4(0.0);
   float dExp = dot(lw, u_lExp), dCon = dot(lw, u_lCon), dTemp = dot(lw, u_lTemp);
@@ -287,6 +331,24 @@ void main() {
   float mask = u_hasFace == 1
     ? max(face.r * (0.35 + 0.65 * colorSkin), colorSkin * 0.5) * (1.0 - face.a)
     : colorSkin;
+
+  // Olhos vermelhos: dentro dos olhos detectados, o vermelho do flash vira pupila escura.
+  if (u_redEye > 0.0 && face.g > 0.01) {
+    float gb = (s.g + s.b) * 0.5;
+    float red = smoothstep(0.05, 0.25, s.r - gb * 1.3) * face.g;
+    s = mix(s, vec3(gb * 0.85, s.g * 0.85, s.b * 0.9), red * u_redEye);
+  }
+  // Reflexo nos óculos: manchas claras e sem cor em volta dos olhos voltam ao tom do entorno.
+  if (u_glare > 0.0 && u_hasFace == 1 && u_maxLod > 0.0) {
+    float near = smoothstep(0.01, 0.08, textureLod(u_face, v_uv, 3.5).g);
+    if (near > 0.0) {
+      vec3 ring = blurAt(v_uv, min(u_maxLod, 2.6 + log2(u_scale)));
+      float mx = max(s.r, max(s.g, s.b));
+      float sat = mx > 0.0 ? (mx - min(s.r, min(s.g, s.b))) / mx : 0.0;
+      float g = smoothstep(0.04, 0.14, luma(s) - luma(ring)) * (1.0 - smoothstep(0.15, 0.4, sat));
+      s = mix(s, ring + (s - blurAt(v_uv, 0.6)) * 0.4, g * near * u_glare);
+    }
+  }
 
   // Suavização de pele: filtro bilateral só na região de pele.
   if (u_skin > 0.0 && mask > 0.01) {
@@ -351,10 +413,18 @@ void main() {
     }
   }
 
+  // Dissolver / recuperar: devolve a foto sem os retoques (pele, nitidez, detalhe) onde foi pintado.
+  if (area.a > 0.0) s = mix(s, orig, area.a);
   vec3 lin = toLin(max(s, 0.0)); // sem teto: RAW em ponto flutuante guarda altas luzes acima de 1.0
   float temp = u_temp + dTemp, tint = u_tint + dTint;
   lin *= max(vec3(1.0 + temp * 0.25, 1.0 - tint * 0.2, 1.0 - temp * 0.25), 0.0);
   if (u_calOn == 1) lin = max(u_cal * lin, 0.0);
+  // Restauração: tira o amarelado ou desbotado (a média da foto inteira volta a ser neutra).
+  if (u_restore > 0.0 && u_maxLod > 0.0) {
+    vec3 avg = toLin(textureLod(u_img, vec2(0.5), u_maxLod).rgb);
+    float la = luma(avg);
+    lin *= mix(vec3(1.0), vec3(la) / max(avg, vec3(1e-3)), u_restore * 0.85);
+  }
   lin *= exp2(u_exposure + dExp);
   // Vinheta da lente: clareia (ou escurece) os cantos medidos na foto original.
   if (u_lensVig != 0.0) {
@@ -554,6 +624,12 @@ export class Renderer {
   outH = 0
   private toneTex: WebGLTexture | null = null
   private toneKey = ''
+  private fillTex: WebGLTexture | null = null
+  private fillRect = [0, 0, 1, 1]
+  private fillVer = 0
+  /** Pinceladas já preenchidas (o cálculo só refaz quando elas mudam). */
+  fillKey = ''
+  private areaTex: WebGLTexture | null = null
 
   /** Espaço de cor da saída: sRGB ou Display P3 (gamut maior, telas e celulares modernos). */
   readonly p3: boolean
@@ -615,6 +691,7 @@ export class Renderer {
     }
     if (this.texture) gl.deleteTexture(this.texture)
     this.clearHeal()
+    this.dropFill()
     this.half = false
     this.texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, this.texture)
@@ -646,10 +723,12 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, mask.width, mask.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    // Níveis reduzidos: o reflexo nos óculos procura em volta dos olhos.
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   }
 
   /** Olheiras e recorte de pessoa. */
@@ -764,6 +843,7 @@ export class Renderer {
     const gl = this.gl
     if (this.texture) gl.deleteTexture(this.texture)
     this.clearHeal()
+    this.dropFill()
     this.half = true
     this.texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, this.texture)
@@ -784,6 +864,13 @@ export class Renderer {
     this.outH = h
   }
 
+  private dropFill() {
+    if (this.fillTex) this.gl.deleteTexture(this.fillTex)
+    this.fillTex = null
+    this.fillKey = ''
+    this.fillVer++
+  }
+
   private clearHeal() {
     const gl = this.gl
     if (this.healTex) gl.deleteTexture(this.healTex)
@@ -793,15 +880,73 @@ export class Renderer {
     this.healKey = ''
   }
 
+  /** Lê uma região da foto original (RGBA 0..1), para o preenchimento de áreas. */
+  readSource(x: number, y: number, w: number, h: number): Float32Array | undefined {
+    const gl = this.gl
+    if (!this.texture) return undefined
+    const fbo = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, 0)
+    let out: Float32Array | undefined
+    if (this.half && gl.getExtension('EXT_color_buffer_float') && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      out = new Float32Array(w * h * 4)
+      gl.readPixels(x, y, w, h, gl.RGBA, gl.FLOAT, out)
+    } else if (!this.half && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      const b = new Uint8Array(w * h * 4)
+      gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b)
+      out = new Float32Array(w * h * 4)
+      for (let i = 0; i < b.length; i++) out[i] = b[i] / 255
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.deleteFramebuffer(fbo)
+    return out
+  }
+
+  /** Preenchimento calculado (região em pixels da original). Sem dados, desliga. */
+  setFill(fill: { x: number; y: number; w: number; h: number; data: Float32Array } | undefined, key: string) {
+    const gl = this.gl
+    if (this.fillTex) gl.deleteTexture(this.fillTex)
+    this.fillTex = null
+    this.fillKey = key
+    this.fillVer++
+    if (!fill) return
+    this.fillTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.fillTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, fill.w, fill.h, 0, gl.RGBA, gl.FLOAT, fill.data)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    this.fillRect = [fill.x / this.width, fill.y / this.height, fill.w / this.width, fill.h / this.height]
+  }
+
+  /** Máscara das áreas pintadas (R remover, G tatuagem, B roupa, A dissolver/recuperar). */
+  setAreaMask(mask: { data: Uint8Array; width: number; height: number } | undefined) {
+    const gl = this.gl
+    if (this.areaTex) gl.deleteTexture(this.areaTex)
+    this.areaTex = null
+    if (!mask) return
+    this.areaTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.areaTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, mask.width, mask.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
   /**
    * Pontos de retoque da foto atual. Só recalcula quando os pontos mudam; sem pontos,
    * a cópia é liberada e o passo principal volta a ler o original.
    */
   setSpots(spots: Spot[] | undefined) {
     const list = (spots ?? []).slice(0, 32)
-    const key = list.length ? JSON.stringify(list.map((p) => [p.x, p.y, p.r, p.dx, p.dy, p.mode, p.feather])) : ''
+    const key = list.length || this.fillTex ? JSON.stringify([this.fillVer, list.map((p) => [p.x, p.y, p.r, p.dx, p.dy, p.mode, p.feather])]) : ''
     if (key === this.healKey && (key === '' || this.healTex)) return
-    if (!list.length || !this.texture) {
+    if ((!list.length && !this.fillTex) || !this.texture) {
       this.clearHeal()
       return
     }
@@ -841,6 +986,12 @@ export class Renderer {
     gl.uniform1f(hu('u_aspect'), this.height / this.width)
     gl.uniform1f(hu('u_maxLod'), this.maxLod)
     gl.uniform1f(hu('u_width'), this.width)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.fillTex)
+    gl.uniform1i(hu('u_fill'), 1)
+    gl.uniform1i(hu('u_hasFill'), this.fillTex ? 1 : 0)
+    gl.uniform4fv(hu('u_fillRect'), this.fillRect)
+    gl.activeTexture(gl.TEXTURE0)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.bindTexture(gl.TEXTURE_2D, this.healTex)
@@ -916,6 +1067,15 @@ export class Renderer {
     gl.uniform1f(this.u('u_gradeMidAmt'), (a.gradeMidSat ?? 0) / 100)
     gl.uniform1f(this.u('u_gradeGlobalAmt'), (a.gradeGlobalSat ?? 0) / 100)
     gl.uniform1f(this.u('u_gradeBlend'), (a.gradeBlend ?? 50) / 100)
+    gl.uniform1f(this.u('u_redEye'), (a.redEye ?? 0) / 100)
+    gl.uniform1f(this.u('u_glare'), (a.glassesGlare ?? 0) / 100)
+    gl.uniform1f(this.u('u_deblur'), (a.deblur ?? 0) / 100)
+    gl.uniform1f(this.u('u_restore'), (a.restoreOld ?? 0) / 100)
+    gl.activeTexture(gl.TEXTURE7)
+    gl.bindTexture(gl.TEXTURE_2D, this.areaTex)
+    gl.uniform1i(this.u('u_area'), 7)
+    gl.uniform1i(this.u('u_hasArea'), this.areaTex ? 1 : 0)
+    gl.activeTexture(gl.TEXTURE0)
     const tone = this.setTone(a)
     gl.useProgram(this.program)
     gl.activeTexture(gl.TEXTURE6)
@@ -1047,6 +1207,8 @@ export class Renderer {
     if (this.bgTex) gl.deleteTexture(this.bgTex)
     if (this.lutTex) gl.deleteTexture(this.lutTex)
     if (this.toneTex) gl.deleteTexture(this.toneTex)
+    if (this.areaTex) gl.deleteTexture(this.areaTex)
+    this.dropFill()
     this.clearHeal()
     if (this.healProgram) gl.deleteProgram(this.healProgram)
     gl.deleteProgram(this.program)

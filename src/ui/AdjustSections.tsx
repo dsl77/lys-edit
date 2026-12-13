@@ -1,9 +1,10 @@
-import { Activity, Crop, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { Activity, Bot, Crop, Eraser, Trash2, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CURVE_PRESETS, curveFn, curvePairs, type CurveKey } from '../core/curves'
 import { applyAspect, aspectOf, ASPECTS, constrainCrop, frameSize, maxCrop } from '../core/geometry'
 import { FILTER_THEMES } from '../core/filters'
-import type { Adjustments, Preset } from '../core/types'
+import type { Adjustments, AreaKind, Preset } from '../core/types'
+import { AREA_KINDS } from '../core/areas'
 import { Slider } from './controls'
 
 type Change = (label: string, patch: Partial<Adjustments>) => void
@@ -386,6 +387,79 @@ export function FiltersSection({ onApply, onHover }: { onApply: (p: Preset) => v
         })}
       </div>
       <div className="quiet">Passe o mouse para ver na foto; clique para aplicar. Desfaça com Ctrl+Z.</div>
+    </details>
+  )
+}
+
+/** Retoque IA: correções automáticas e pincéis de área (remover objeto, tatuagem, roupa, dissolver, recuperar). */
+export function AiRetouchSection({
+  adj,
+  change,
+  hasFaces,
+  tool,
+  setTool,
+  brush,
+  setBrush,
+  filling,
+}: {
+  adj: Adjustments
+  change: Change
+  hasFaces: boolean
+  tool?: AreaKind
+  setTool: (k?: AreaKind) => void
+  brush: { size: number; erase: boolean }
+  setBrush: (b: { size: number; erase: boolean }) => void
+  filling: boolean
+}) {
+  const areas = adj.areas ?? []
+  const cur = tool ? areas.find((a) => a.kind === tool) : undefined
+  const info = AREA_KINDS.find((k) => k.kind === tool)
+  const box = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (tool && box.current) box.current.open = true
+  }, [tool])
+  return (
+    <details className="section" ref={box}>
+      <summary>
+        <h2>
+          <Bot size={16} /> Retoque IA
+        </h2>
+      </summary>
+      <Slider label="Olhos vermelhos" value={adj.redEye} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Olhos vermelhos', { redEye: v })} />
+      <Slider label="Reflexo nos óculos" value={adj.glassesGlare} min={0} max={100} disabled={!hasFaces} onChange={(v) => change('Reflexo nos óculos', { glassesGlare: v })} />
+      <Slider label="Corrigir foto desfocada" value={adj.deblur} min={0} max={100} onChange={(v) => change('Foto desfocada', { deblur: v })} />
+      <Slider label="Restaurar foto antiga" value={adj.restoreOld} min={0} max={100} onChange={(v) => change('Restaurar foto antiga', { restoreOld: v })} />
+      <h3>Pincéis de área</h3>
+      <div className="area-tools" role="group" aria-label="Pincéis de área">
+        {AREA_KINDS.map((k) => {
+          const n = areas.find((a) => a.kind === k.kind)?.strokes.length ?? 0
+          return (
+            <button key={k.kind} className="chip" aria-pressed={tool === k.kind} onClick={() => setTool(tool === k.kind ? undefined : k.kind)}>
+              {k.label}
+              {n > 0 && <span className="count">{n}</span>}
+            </button>
+          )
+        })}
+      </div>
+      {tool && (
+        <>
+          <Slider label="Tamanho do pincel de área" value={brush.size} min={2} max={100} onChange={(v) => setBrush({ ...brush, size: v })} />
+          <div className="row">
+            <button className="btn small" aria-pressed={brush.erase} onClick={() => setBrush({ ...brush, erase: !brush.erase })}>
+              <Eraser size={14} /> {brush.erase ? 'Apagando pincelada' : 'Apagar pincelada'}
+            </button>
+            {cur && (
+              <button className="btn small" aria-label="Limpar este pincel" onClick={() => change(`${info?.label}: limpo`, { areas: areas.filter((a) => a.kind !== tool) })}>
+                <Trash2 size={14} /> Limpar
+              </button>
+            )}
+          </div>
+          {cur && tool !== 'remover' && tool !== 'recuperar' && (
+            <Slider label="Força do pincel de área" value={cur.amount} min={0} max={100} defaultValue={info?.amount ?? 100} onChange={(v) => change(`${info?.label}: força`, { areas: areas.map((a) => (a.kind === tool ? { ...a, amount: v } : a)) })} />
+          )}
+          <div className="quiet">{filling ? 'Preenchendo a área com a textura em volta…' : 'Pinte sobre a foto. ESC desliga o pincel.'}</div>
+        </>
+      )}
     </details>
   )
 }
