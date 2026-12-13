@@ -1,6 +1,7 @@
 import { Tooltips } from './ui/Tooltip'
-import { Aperture, CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal, Users } from 'lucide-react'
+import { CircleHelp, Aperture, CheckCircle2, ImageDown, Images, Layers, LayoutGrid, PackageCheck, SlidersHorizontal, Users } from 'lucide-react'
 import { Logo } from './ui/Logo'
+import { HelpDialog } from './ui/Help'
 import { LANGS, applyLang, initialLang, type Lang } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { findMissing, importFiles, loadAssets, loadPresets, mergeImported, saveAssets, savePresets } from './core/catalog'
@@ -55,6 +56,14 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [workspace, setWorkspace] = useState<Workspace>('importar')
   const [mode, setMode] = useState<Mode>('avancado')
+  const [help, setHelp] = useState(false)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === '?' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) setHelp(true)
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
   const [lang, setLang] = useState<Lang>(initialLang)
   useEffect(() => {
     void applyLang(lang)
@@ -287,6 +296,9 @@ export default function App() {
           <span className="dot" style={{ marginLeft: 4 }} />
           <b>{picked}</b> escolhidas
         </div>
+        <button className="btn small" aria-label="Ajuda" onClick={() => setHelp(true)}>
+          <CircleHelp size={15} /> Ajuda
+        </button>
         <button
           className="icon-toggle"
           aria-pressed={reduceTransparency}
@@ -297,6 +309,7 @@ export default function App() {
           <Layers size={16} />
         </button>
       </header>
+      {help && <HelpDialog onClose={() => setHelp(false)} />}
 
       {!loaded ? (
         <div className="empty">Abrindo o catálogo…</div>

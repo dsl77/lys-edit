@@ -2177,7 +2177,7 @@ dependencies = [
 
 [[package]]
 name = "lys-edit"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "lys-core",
  "norva-tether",

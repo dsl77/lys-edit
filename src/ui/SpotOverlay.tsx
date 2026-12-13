@@ -12,6 +12,7 @@ type Rect = { left: number; top: number; width: number; height: number }
  */
 export function SpotOverlay({
   canvas,
+  layout,
   spots,
   size,
   selectedId,
@@ -21,6 +22,8 @@ export function SpotOverlay({
   onRemove,
 }: {
   canvas: HTMLCanvasElement | null
+  /** Muda quando a foto é ampliada ou arrastada: refaz a posição do desenho. */
+  layout?: string
   spots: Spot[]
   /** Raio do pincel, relativo à largura da foto. */
   size: number
@@ -42,7 +45,7 @@ export function SpotOverlay({
     ro.observe(canvas)
     if (canvas.parentElement) ro.observe(canvas.parentElement)
     return () => ro.disconnect()
-  }, [canvas])
+  }, [canvas, layout])
 
   useEffect(() => {
     if (!selectedId) return

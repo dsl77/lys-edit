@@ -7,12 +7,15 @@ import type { LocalAdjustment, Stroke } from '../core/types'
  */
 export function LocalOverlay({
   canvas,
+  layout,
   local,
   brush,
   onChange,
   onStroke,
 }: {
   canvas: HTMLCanvasElement | null
+  /** Muda quando a foto é ampliada ou arrastada: refaz a posição do desenho. */
+  layout?: string
   local: LocalAdjustment
   brush: { size: number; erase: boolean }
   onChange: (patch: Partial<LocalAdjustment>) => void
@@ -33,7 +36,7 @@ export function LocalOverlay({
     ro.observe(canvas)
     if (canvas.parentElement) ro.observe(canvas.parentElement)
     return () => ro.disconnect()
-  }, [canvas])
+  }, [canvas, layout])
 
   if (!rect || !rect.width) return null
   const W = rect.width

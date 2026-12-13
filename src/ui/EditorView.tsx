@@ -1,4 +1,4 @@
-import { Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, Trash2, X } from 'lucide-react'
+import { Columns2, Expand, ImagePlus, Moon, Scan, Shrink, SquareSplitHorizontal, ZoomIn, ZoomOut, Aperture, Blend, Bookmark, ChevronLeft, ChevronRight, Copy, GitBranch, History, Info, Loader2, Palette, ScanFace, Smile, SplitSquareHorizontal, Sun, TriangleAlert, Wand2, Image as ImageIcon, Printer, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, defaultAdjustments, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
@@ -23,6 +23,10 @@ import { parseIcc } from '../core/icc'
 import { addIcc, listIcc, removeIcc, type StoredIcc } from '../core/catalog'
 import type { ScopeData, ScopeKind } from '../core/scopes'
 import { useThumb } from './useThumb'
+import { fitScale, place, stepZoom, zoomAt, type Area, type Box, type Pan, type Size } from './viewport'
+import { viewableBlob } from '../core/source'
+import { importFiles, mergeImported } from '../core/catalog'
+import { isDesktop, onDropPaths, scanPaths } from '../core/desktop'
 
 const PREVIEW_MAX = 2560
 
@@ -45,6 +49,21 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const rendererRef = useRef<Renderer | null>(null)
   const [ready, setReady] = useState(false)
   const [developing, setDeveloping] = useState(false)
+  // Visualização: zoom/arraste, comparação antes/depois, referência, tela cheia e luzes apagadas.
+  const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null)
+  const [stageSize, setStageSize] = useState<Size>()
+  const [imgSize, setImgSize] = useState<Size>()
+  const [zoom, setZoom] = useState<number | null>(null)
+  const [pan, setPan] = useState<Pan>({ x: 0, y: 0 })
+  const [compare, setCompare] = useState<'off' | 'split' | 'lado' | 'ref'>('off')
+  const [split, setSplit] = useState(0.5)
+  const [refId, setRefId] = useState<string>()
+  const [refImg, setRefImg] = useState<{ url: string; w: number; h: number }>()
+  const [full, setFull] = useState(false)
+  const [lights, setLights] = useState<0 | 1 | 2>(0)
+  const [dropOver, setDropOver] = useState(false)
+  const beforeRef = useRef<HTMLCanvasElement>(null)
+  const beforeStale = useRef(true)
   const [error, setError] = useState<string>()
   const [before, setBefore] = useState(false)
   const [showMask, setShowMask] = useState(false)
@@ -170,13 +189,18 @@ export function EditorView({ api }: { api: CatalogApi }) {
     if (!r) return
     personFor.current = (asset.adjustments.bgBlur ?? 0) > 0 || (asset.adjustments.bgMode ?? 'none') !== 'none' ? asset.id : undefined
     setDeveloping(false)
+    setPan({ x: 0, y: 0 })
     loadIntoRenderer(r, asset, PREVIEW_MAX, () => alive, () => {
       // Prévia embutida já na tela: dá para olhar e ajustar enquanto o RAW revela.
+      setImgSize({ w: r.width, h: r.height })
+      beforeStale.current = true
       setDeveloping(true)
       setReady(true)
     })
       .then(() => {
         if (!alive) return
+        setImgSize({ w: r.width, h: r.height })
+        beforeStale.current = true
         setDeveloping(false)
         setReady(true)
         setMaskTick((t) => t + 1)
@@ -193,6 +217,15 @@ export function EditorView({ api }: { api: CatalogApi }) {
     const r = rendererRef.current
     if (!ready || !r || !adj) return
     const id = requestAnimationFrame(() => {
+      // Comparação: o "antes" é desenhado uma vez por foto numa tela 2D ao lado.
+      const bc = beforeRef.current
+      if (bc && beforeStale.current && canvasRef.current) {
+        r.render(defaultAdjustments(), {})
+        bc.width = canvasRef.current.width
+        bc.height = canvasRef.current.height
+        bc.getContext('2d')?.drawImage(canvasRef.current, 0, 0)
+        beforeStale.current = false
+      }
       const t0 = performance.now()
       r.render(before ? defaultAdjustments() : adj, { showMask, showLocal: showLocal && !!localId, clip, proof })
       setRenderMs(performance.now() - t0)
@@ -211,7 +244,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       cancelAnimationFrame(id)
       window.clearTimeout(h)
     }
-  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, proof, scopeKind, mode])
+  }, [ready, adj, before, showMask, maskTick, showLocal, localId, localKey, clip, proof, scopeKind, mode, compare])
 
   // Recorte de pessoa sob demanda: só quando o desfoque de fundo sai do zero.
   const wantsPerson = (adj?.bgBlur ?? 0) > 0 || (adj?.bgMode ?? 'none') !== 'none'
@@ -340,6 +373,148 @@ export function EditorView({ api }: { api: CatalogApi }) {
     }
   }
 
+  // Enquadramento: área da foto (inteira, ou metade direita no lado a lado / referência).
+  const sideBySide = compare === 'lado' || compare === 'ref'
+  const area: Area = sideBySide ? 'right' : 'all'
+  const box = stageSize && imgSize ? place(stageSize, imgSize, zoom, pan, area) : undefined
+  const leftBox = sideBySide && stageSize && imgSize ? (compare === 'ref' && refImg ? place(stageSize, { w: refImg.w, h: refImg.h }, null, pan, 'left') : place(stageSize, imgSize, zoom, pan, 'left')) : undefined
+  const boxStyle = (b?: Box): React.CSSProperties | undefined => (b ? { position: 'absolute', left: b.left, top: b.top, width: b.width, height: b.height, maxWidth: 'none', maxHeight: 'none' } : undefined)
+  const layoutKey = box ? `${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)}` : ''
+  const view = useRef({ zoom, pan, stageSize, imgSize, area })
+  view.current = { zoom, pan, stageSize, imgSize, area }
+
+  const zoomTo = (next: number, at?: [number, number]) => {
+    const v = view.current
+    if (!v.stageSize || !v.imgSize) return
+    const [mx, my] = at ?? [v.stageSize.w / 2, v.stageSize.h / 2]
+    const z = zoomAt(v.stageSize, v.imgSize, v.zoom, v.pan, next, mx, my, v.area)
+    setZoom(z.zoom)
+    setPan(z.pan)
+  }
+  const fitView = () => {
+    setZoom(null)
+    setPan({ x: 0, y: 0 })
+  }
+  const zoomBy = (dir: 1 | -1) => {
+    const v = view.current
+    if (!v.stageSize || !v.imgSize) return
+    zoomTo(stepZoom(v.zoom ?? fitScale(v.stageSize, v.imgSize, v.area), dir))
+  }
+  const toggleFull = (on: boolean) => {
+    setFull(on)
+    // Desktop: a janela inteira vai para tela cheia; no navegador, a página.
+    if (isDesktop()) {
+      void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().setFullscreen(on)).catch(() => {})
+    } else if (on && !document.fullscreenElement) {
+      void document.documentElement.requestFullscreen?.().catch(() => {})
+    } else if (!on && document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {})
+    }
+  }
+  useEffect(() => {
+    // No navegador o ESC sai da tela cheia sozinho: acompanha.
+    const ch = () => {
+      if (!document.fullscreenElement) setFull(false)
+    }
+    document.addEventListener('fullscreenchange', ch)
+    return () => document.removeEventListener('fullscreenchange', ch)
+  }, [])
+
+  // Tamanho do palco e zoom pela rodinha do mouse (em volta do cursor).
+  useEffect(() => {
+    if (!stageEl) return
+    const measure = () => setStageSize({ w: stageEl.clientWidth, h: stageEl.clientHeight })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(stageEl)
+    const wheel = (e: WheelEvent) => {
+      const v = view.current
+      if (!v.stageSize || !v.imgSize) return
+      e.preventDefault()
+      const r = stageEl.getBoundingClientRect()
+      const cur = v.zoom ?? fitScale(v.stageSize, v.imgSize, v.area)
+      zoomTo(cur * Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0025), [e.clientX - r.left, e.clientY - r.top])
+    }
+    stageEl.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      ro.disconnect()
+      stageEl.removeEventListener('wheel', wheel)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageEl])
+
+  // Arrastar a foto ampliada (fora das ferramentas de pincel, que usam o mesmo clique).
+  const panDrag = useRef<{ x: number; y: number; px: number; py: number }>(undefined)
+  const onStageDown = (e: React.PointerEvent) => {
+    const t = e.target as HTMLElement
+    if (zoom === null || (t !== canvasRef.current && t !== stageEl && t !== beforeRef.current)) return
+    panDrag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  }
+  const onStageMove = (e: React.PointerEvent) => {
+    const d = panDrag.current
+    if (d) setPan({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y })
+  }
+  const onStageUp = () => {
+    panDrag.current = undefined
+  }
+
+  // Barra do antes/depois: arrasta para os lados.
+  const splitDrag = useRef(false)
+  const moveSplit = (e: React.PointerEvent) => {
+    if (!splitDrag.current || !box || !stageEl) return
+    const r = stageEl.getBoundingClientRect()
+    setSplit(Math.min(1, Math.max(0, (e.clientX - r.left - box.left) / box.width)))
+  }
+
+  // Visualização de referência: outra foto do ensaio à esquerda, para igualar o estilo.
+  const refAsset = assets.find((a) => a.id === refId && a.id !== asset?.id) ?? assets.find((a) => a.id !== asset?.id)
+  useEffect(() => {
+    if (compare !== 'ref' || !refAsset) return
+    let alive = true
+    let url: string | undefined
+    viewableBlob(refAsset, 2048)
+      .then(async (b) => {
+        if (!b || !alive) return
+        const bmp = await createImageBitmap(b, { imageOrientation: 'from-image' })
+        url = URL.createObjectURL(b)
+        if (alive) setRefImg({ url, w: bmp.width, h: bmp.height })
+        bmp.close()
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      if (url) URL.revokeObjectURL(url)
+      setRefImg(undefined)
+    }
+  }, [compare, refAsset?.id])
+
+  // Arrastar fotos para a área de edição: entram no catálogo e abrem aqui.
+  const addDropped = async (items: ({ entry: import('../core/desktop').FileEntry } | File)[]) => {
+    if (!items.length) return
+    const before = new Set(assets.map((a) => a.id))
+    const next = await importFiles(items, assets, () => {}, undefined)
+    api.setAssets((prev) => mergeImported(prev, next))
+    const added = next.filter((a) => !before.has(a.id))
+    if (added[0]) {
+      setActiveId(added[0].id)
+      setSelection(new Set([added[0].id]))
+    }
+    notify(added.length ? `${added.length} ${added.length === 1 ? 'foto adicionada' : 'fotos adicionadas'} ao catálogo.` : 'Essas fotos já estão no catálogo.')
+  }
+  const addDroppedRef = useRef(addDropped)
+  addDroppedRef.current = addDropped
+  useEffect(() => {
+    if (!isDesktop()) return
+    let off: (() => void) | undefined
+    let dead = false
+    onDropPaths(async (paths) => addDroppedRef.current((await scanPaths(paths)).map((entry) => ({ entry }))), setDropOver).then((f) => (dead ? f() : (off = f)))
+    return () => {
+      dead = true
+      off?.()
+    }
+  }, [])
+
   // Atalhos do editor.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -363,7 +538,16 @@ export function EditorView({ api }: { api: CatalogApi }) {
         // ESC desliga o pincel de manchas e solta a mancha selecionada.
         toggleSpotTool(false)
         setSpotId(undefined)
-      }
+      } else if (k === 'escape' && full) toggleFull(false)
+      else if (k === 'escape' && lights) setLights(0)
+      else if (k === 'escape' && compare !== 'off') setCompare('off')
+      else if (k === '+' || k === '=') zoomBy(1)
+      else if (k === '-' || k === '_') zoomBy(-1)
+      else if (k === '0' && mod) fitView()
+      else if (!mod && k === 'z') (zoom === null ? zoomTo(1) : fitView())
+      else if (!mod && k === 'f') toggleFull(!full)
+      else if (!mod && k === 'l') setLights((l) => ((l + 1) % 3) as 0 | 1 | 2)
+      else if (!mod && k === 'b') setCompare((c) => (c === 'off' ? 'split' : c === 'split' ? 'lado' : 'off'))
       else if (!mod && k === 'a') runAuto()
       else return
       e.preventDefault()
@@ -472,15 +656,99 @@ export function EditorView({ api }: { api: CatalogApi }) {
         </button>
       </aside>
 
-      <main className="main">
-        <div className={`stage ${showMask ? '' : ''}`}>
-          <canvas ref={canvasRef} aria-label={`Prévia de ${asset.name}`} style={{ opacity: ready ? 1 : 0.3 }} />
+      {lights > 0 && <div className={`lights-out level-${lights}`} onClick={() => setLights(0)} aria-hidden="true" />}
+      <main className={`main${full ? ' full-view' : ''}${lights ? ` lit lit-${lights}` : ''}`}>
+        <div
+          ref={setStageEl}
+          className={`stage${zoom !== null ? ' zoomed' : ''}${dropOver ? ' drop-over' : ''}`}
+          onPointerDown={onStageDown}
+          onPointerMove={onStageMove}
+          onPointerUp={onStageUp}
+          onDragOver={(e) => {
+            if (isDesktop()) return
+            e.preventDefault()
+            setDropOver(true)
+          }}
+          onDragLeave={() => setDropOver(false)}
+          onDrop={(e) => {
+            if (isDesktop()) return
+            e.preventDefault()
+            setDropOver(false)
+            void addDropped([...e.dataTransfer.files])
+          }}
+        >
+          <canvas ref={canvasRef} aria-label={`Prévia de ${asset.name}`} style={{ opacity: ready ? 1 : 0.3, ...boxStyle(box) }} />
+          {(compare === 'split' || compare === 'lado') && (
+            <canvas
+              ref={beforeRef}
+              className="before-canvas"
+              aria-hidden="true"
+              style={{ ...boxStyle(compare === 'split' ? box : leftBox), clipPath: compare === 'split' ? `inset(0 ${(1 - split) * 100}% 0 0)` : undefined }}
+            />
+          )}
+          {compare === 'ref' && refImg && <img className="ref-img" src={refImg.url} alt="" style={boxStyle(leftBox)} />}
+          {compare === 'split' && box && (
+            <div
+              className="split-bar"
+              role="slider"
+              aria-label="Barra do antes e depois"
+              aria-valuenow={Math.round(split * 100)}
+              tabIndex={0}
+              style={{ left: box.left + box.width * split, top: Math.max(0, box.top), height: Math.min(box.height, stageSize?.h ?? box.height) }}
+              onPointerDown={(e) => {
+                splitDrag.current = true
+                e.currentTarget.setPointerCapture(e.pointerId)
+                e.stopPropagation()
+              }}
+              onPointerMove={moveSplit}
+              onPointerUp={() => (splitDrag.current = false)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') setSplit((v) => Math.max(0, v - 0.05))
+                if (e.key === 'ArrowRight') setSplit((v) => Math.min(1, v + 0.05))
+              }}
+            >
+              <span />
+            </div>
+          )}
+          {compare !== 'off' && box && (
+            <>
+              <div className="glass float compare-tag" style={{ top: 12, left: compare === 'split' ? Math.max(12, box.left + 8) : leftBox ? leftBox.left + 8 : 12 }}>
+                {compare === 'ref' ? 'Referência' : 'Antes'}
+              </div>
+              <div className="glass float compare-tag" style={{ top: 12, right: compare === 'split' ? Math.max(12, (stageSize?.w ?? 0) - box.left - box.width + 8) : 12 }}>
+                Depois
+              </div>
+            </>
+          )}
+          {compare === 'ref' && (
+            <div className="glass float ref-pick" style={{ bottom: 66, left: 12 }}>
+              <select aria-label="Foto de referência" value={refAsset?.id ?? ''} onChange={(e) => setRefId(e.target.value)}>
+                {assets
+                  .filter((a) => a.id !== asset.id)
+                  .map((a) => (
+                    <option key={a.id} value={a.id} data-no-tr>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+          {full && (
+            <div className="glass float quiet" style={{ top: 12, right: 12 }}>
+              ESC para sair da tela cheia
+            </div>
+          )}
+          {dropOver && (
+            <div className="drop-hint">
+              <ImagePlus size={28} /> Solte as fotos para abrir no editor
+            </div>
+          )}
           {error && (
             <div className="glass float" style={{ top: 12, left: 12, color: 'var(--warn)' }}>
               {error}
             </div>
           )}
-          <div className="glass float" style={{ top: 12, left: 12, display: error ? 'none' : undefined }}>
+          <div className="glass float" style={{ top: 12, left: 12, display: error || compare !== 'off' || full ? 'none' : undefined }}>
             {ready && !developing ? <span className="status-dot" data-before={before || undefined} /> : <Loader2 size={13} className="spin" />}
             {developing ? 'Prévia rápida, revelando RAW…' : ready ? (before ? 'Antes' : 'Depois') : asset.raw ? 'Revelando RAW…' : 'Carregando…'} · <span data-no-tr>{asset.name}</span>
           </div>
@@ -492,6 +760,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
           {ready && !before && (spotTool || selectedSpot) && (
             <SpotOverlay
               canvas={canvasRef.current}
+              layout={layoutKey}
               spots={spots}
               size={spotSize}
               selectedId={spotId}
@@ -504,6 +773,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
           {ready && !before && !spotTool && selectedLocal && (
             <LocalOverlay
               canvas={canvasRef.current}
+              layout={layoutKey}
               local={selectedLocal}
               brush={brush}
               onChange={(patch) => changeLocal(selectedLocal.id, patch, 'Ajuste local: posição')}
@@ -591,6 +861,33 @@ export function EditorView({ api }: { api: CatalogApi }) {
                 </button>
               </div>
           )}
+          <div className="glass float dock view-dock" role="group" aria-label="Visualização">
+            <button className="btn small" aria-label="Diminuir zoom" onClick={() => zoomBy(-1)} disabled={!ready}>
+              <ZoomOut size={15} />
+            </button>
+            <button className="btn small zoom-level" aria-label="Ajustar à tela" aria-pressed={zoom === null} onClick={() => (zoom === null ? zoomTo(1) : fitView())} disabled={!ready}>
+              {zoom === null ? <Scan size={15} /> : `${Math.round(zoom * 100)}%`}
+            </button>
+            <button className="btn small" aria-label="Aumentar zoom" onClick={() => zoomBy(1)} disabled={!ready}>
+              <ZoomIn size={15} />
+            </button>
+            <span className="sep h" />
+            <button className="btn small" aria-label="Antes e depois com barra" aria-pressed={compare === 'split'} onClick={() => setCompare((c) => (c === 'split' ? 'off' : 'split'))} disabled={!ready}>
+              <SquareSplitHorizontal size={15} />
+            </button>
+            <button className="btn small" aria-label="Antes e depois lado a lado" aria-pressed={compare === 'lado'} onClick={() => setCompare((c) => (c === 'lado' ? 'off' : 'lado'))} disabled={!ready}>
+              <Columns2 size={15} />
+            </button>
+            <button className="btn small" aria-label="Visualização de referência" aria-pressed={compare === 'ref'} onClick={() => setCompare((c) => (c === 'ref' ? 'off' : 'ref'))} disabled={!ready || assets.length < 2}>
+              VR
+            </button>
+            <button className="btn small" aria-label="Luzes apagadas" aria-pressed={lights > 0} onClick={() => setLights((l) => ((l + 1) % 3) as 0 | 1 | 2)}>
+              <Moon size={15} />
+            </button>
+            <button className="btn small" aria-label={full ? 'Sair da tela cheia' : 'Tela cheia'} aria-pressed={full} onClick={() => toggleFull(!full)}>
+              {full ? <Shrink size={15} /> : <Expand size={15} />}
+            </button>
+          </div>
           <div className="glass float dock" style={{ bottom: 14, left: '50%', transform: 'translateX(-50%)' }}>
             <button className="btn small" onClick={() => step(-1)} aria-label="Foto anterior" title="Seta esquerda">
               <ChevronLeft size={16} />
