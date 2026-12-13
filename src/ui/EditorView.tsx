@@ -2,17 +2,18 @@ import { Columns2, Expand, ImagePlus, Moon, Scan, Shrink, SquareSplitHorizontal,
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
 import { ADJUSTMENT_GROUPS, applyPartial, baseWithGeometry, defaultAdjustments, GEOMETRY_KEYS, GROUP_LABELS, pickGroups, type AdjustmentGroup } from '../core/adjustments'
-import { AiRetouchSection, MaskEditSection, CalibrationSection, CropOverlay, CropSection, CurvesSection, DetailSection, FiltersSection, GradingSection, LensSection } from './AdjustSections'
+import { AiRetouchSection, BodySection, MaskEditSection, CalibrationSection, CropOverlay, CropSection, CurvesSection, DetailSection, FiltersSection, GradingSection, LensSection } from './AdjustSections'
 import { canRedo, canUndo, jumpHistory, pushHistory, redo, undo } from '../core/history'
 import { Renderer } from '../core/renderer'
 import { autoAdjust, faceLuma } from '../core/auto'
 import { mainFaces } from '../core/faces'
 import { loadBackground, loadExtras, loadIntoRenderer, refreshMasks } from '../core/source'
 import { MASK_TARGETS } from '../core/faceMask'
+import { LIQUIFY_MODES } from '../core/liquify'
 import { saveBackground } from '../core/catalog'
 import { buildLocalMask } from '../core/localMask'
 import { AREA_KINDS, buildAreaMask, updateFill } from '../core/areas'
-import type { AreaKind, MaskTarget } from '../core/types'
+import type { AreaKind, LiquifyMode, MaskTarget } from '../core/types'
 import { LocalOverlay } from './LocalOverlay'
 import { LocalsSection } from './LocalsSection'
 import { SpotOverlay, SpotsSection } from './SpotOverlay'
@@ -65,6 +66,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [areaTool, setAreaToolState] = useState<AreaKind>()
   const [areaBrush, setAreaBrush] = useState({ size: 20, erase: false })
   const [maskTool, setMaskToolState] = useState<MaskTarget>()
+  const [bodyTool, setBodyToolState] = useState<LiquifyMode>()
+  const [bodyBrush, setBodyBrush] = useState({ size: 60, strength: 50 })
   const [maskBrush, setMaskBrush] = useState({ size: 24, erase: false })
   const [filling, setFilling] = useState(false)
   const [zoom, setZoom] = useState<number | null>(null)
@@ -146,7 +149,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [onlyPicks, setOnlyPicks] = useState(() => assets.some((a) => a.flag === 'pick'))
   const [clipboard, setClipboard] = useState<Partial<Adjustments>>()
   // O corte fica de fora por padrão: cada foto tem o seu enquadramento.
-  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>((Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).filter((g) => g !== 'corte' && g !== 'areas' && g !== 'mascaras'))
+  const [syncGroups, setSyncGroups] = useState<AdjustmentGroup[]>((Object.keys(ADJUSTMENT_GROUPS) as AdjustmentGroup[]).filter((g) => g !== 'corte' && g !== 'areas' && g !== 'mascaras' && g !== 'corpo'))
   const [renderMs, setRenderMs] = useState<number>()
   const [maskTick, setMaskTick] = useState(0)
   const [localId, setLocalId] = useState<string>()
@@ -204,6 +207,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
     setAreaToolState(k)
     if (k) {
       setMaskToolState(undefined)
+      setBodyToolState(undefined)
       setSpotTool(false)
       setSpotId(undefined)
       setLocalId(undefined)
@@ -228,9 +232,26 @@ export function EditorView({ api }: { api: CatalogApi }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maskKey, asset?.id])
+  const setBodyTool = (k?: LiquifyMode) => {
+    setBodyToolState(k)
+    if (k) {
+      setAreaToolState(undefined)
+      setMaskToolState(undefined)
+      setSpotTool(false)
+      setSpotId(undefined)
+      setLocalId(undefined)
+      setCropTool(false)
+    }
+  }
+  const addBodyStroke = (st: import('../core/types').Stroke) => {
+    if (!adj || !bodyTool) return
+    const label = LIQUIFY_MODES.find((m) => m.mode === bodyTool)?.label ?? ''
+    change(`Corpo: ${label.toLowerCase()}`, { liquify: [...(adj.liquify ?? []), { mode: bodyTool, pts: st.pts, size: st.size, strength: bodyBrush.strength }] })
+  }
   const setMaskTool = (k?: MaskTarget) => {
     setMaskToolState(k)
     if (k) {
+      setBodyToolState(undefined)
       setAreaToolState(undefined)
       setSpotTool(false)
       setSpotId(undefined)
@@ -305,7 +326,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
 
   // Geometria da prévia: cortando, a foto aparece inteira (já endireitada); com pincéis,
   // manchas ou ajustes locais, aparece a original inteira, onde eles são desenhados.
-  const geometry: 'on' | 'tool' | 'off' = cropTool ? 'tool' : spotTool || spotId || localId || areaTool || maskTool ? 'off' : 'on'
+  const geometry: 'on' | 'tool' | 'off' = cropTool ? 'tool' : spotTool || spotId || localId || areaTool || maskTool || bodyTool ? 'off' : 'on'
   const geoKey = adj ? JSON.stringify([geometry, ...GEOMETRY_KEYS.map((k) => adj[k]), adj.lensDistortion]) : ''
   useEffect(() => {
     beforeStale.current = true
@@ -435,6 +456,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       setCropTool(false)
       setAreaToolState(undefined)
       setMaskToolState(undefined)
+      setBodyToolState(undefined)
     } else setSpotId(undefined)
   }
   const toggleCropTool = (v: boolean) => {
@@ -445,6 +467,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       setLocalId(undefined)
       setAreaToolState(undefined)
       setMaskToolState(undefined)
+      setBodyToolState(undefined)
       setZoom(null)
       setPan({ x: 0, y: 0 })
     }
@@ -647,6 +670,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if ((k === 'escape' || k === 'enter') && cropTool) toggleCropTool(false)
       else if (k === 'escape' && areaTool) setAreaTool(undefined)
       else if (k === 'escape' && maskTool) setMaskTool(undefined)
+      else if (k === 'escape' && bodyTool) setBodyTool(undefined)
       else if (!mod && k === 'x' && maskTool) setMaskBrush((b) => ({ ...b, erase: !b.erase }))
       else if (k === 'escape' && (spotTool || spotId)) {
         // ESC desliga o pincel de manchas e solta a mancha selecionada.
@@ -873,6 +897,16 @@ export function EditorView({ api }: { api: CatalogApi }) {
               brush={areaBrush}
               onChange={() => {}}
               onStroke={addAreaStroke}
+            />
+          )}
+          {ready && !before && bodyTool && (
+            <LocalOverlay
+              canvas={canvasRef.current}
+              layout={layoutKey}
+              local={{ id: 'corpo', kind: 'brush', x1: 0, y1: 0, x2: 0, y2: 0, rx: 0, ry: 0, feather: 0, invert: false, strokes: [], exposure: 0, contrast: 0, temperature: 0, tint: 0, saturation: 0, sharpen: 0 }}
+              brush={{ size: bodyBrush.size, erase: false }}
+              onChange={() => {}}
+              onStroke={addBodyStroke}
             />
           )}
           {ready && !before && maskTool && (
@@ -1216,6 +1250,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
 
         <div className="divider" />
         <AiRetouchSection adj={adj} change={change} hasFaces={hasFaces} tool={areaTool} setTool={setAreaTool} brush={areaBrush} setBrush={setAreaBrush} filling={filling} />
+        <BodySection adj={adj} change={change} tool={bodyTool} setTool={setBodyTool} brush={bodyBrush} setBrush={setBodyBrush} />
         <MaskEditSection adj={adj} change={change} tool={maskTool} setTool={setMaskTool} brush={maskBrush} setBrush={setMaskBrush} />
         <div className="divider" />
         <SpotsSection
@@ -1241,7 +1276,10 @@ export function EditorView({ api }: { api: CatalogApi }) {
               toggleSpotTool(false)
               setAreaToolState(undefined)
               setMaskToolState(undefined)
+              setBodyToolState(undefined)
+      setBodyToolState(undefined)
       setMaskToolState(undefined)
+      setBodyToolState(undefined)
             }
           }}
           brush={brush}

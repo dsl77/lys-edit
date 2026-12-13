@@ -1,9 +1,10 @@
-import { Activity, Bot, Brush, Crop, Minus, Plus, Undo2, Eraser, Trash2, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Activity, Bot, Brush, Crop, Minus, PersonStanding, Plus, Undo2, Eraser, Trash2, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CURVE_PRESETS, curveFn, curvePairs, type CurveKey } from '../core/curves'
 import { applyAspect, aspectOf, ASPECTS, constrainCrop, frameSize, maxCrop } from '../core/geometry'
 import { FILTER_THEMES } from '../core/filters'
-import type { Adjustments, AreaKind, MaskTarget, Preset } from '../core/types'
+import type { Adjustments, AreaKind, LiquifyMode, MaskTarget, Preset } from '../core/types'
+import { LIQUIFY_MODES } from '../core/liquify'
 import { AREA_KINDS } from '../core/areas'
 import { MASK_TARGETS } from '../core/faceMask'
 import { Slider } from './controls'
@@ -535,6 +536,69 @@ export function MaskEditSection({
       ) : (
         <div className="quiet">Corrija à mão onde a IA errou: pele do retoque, olhos, dentes ou a pessoa recortada para a troca de fundo.</div>
       )}
+    </details>
+  )
+}
+
+/**
+ * Editor de corpo: pincel de liquidificar. Empurrar arrasta o contorno junto com o mouse;
+ * afinar e engordar puxam para dentro ou para fora; restaurar devolve ao original onde passar.
+ */
+export function BodySection({
+  adj,
+  change,
+  tool,
+  setTool,
+  brush,
+  setBrush,
+}: {
+  adj: Adjustments
+  change: Change
+  tool?: LiquifyMode
+  setTool: (k?: LiquifyMode) => void
+  brush: { size: number; strength: number }
+  setBrush: (b: { size: number; strength: number }) => void
+}) {
+  const strokes = adj.liquify ?? []
+  const box = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (tool && box.current) box.current.open = true
+  }, [tool])
+  return (
+    <details className="section" ref={box}>
+      <summary>
+        <h2>
+          <PersonStanding size={16} /> Editor de corpo
+        </h2>
+      </summary>
+      <div className="area-tools" role="group" aria-label="Pincel do editor de corpo">
+        {LIQUIFY_MODES.map((m) => (
+          <button key={m.mode} className="chip" aria-label={`Corpo: ${m.label}`} aria-pressed={tool === m.mode} onClick={() => setTool(tool === m.mode ? undefined : m.mode)}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+      {tool && (
+        <>
+          <Slider label="Tamanho do pincel de corpo" value={brush.size} min={5} max={100} onChange={(v) => setBrush({ ...brush, size: v })} />
+          <Slider label="Força do pincel de corpo" value={brush.strength} min={5} max={100} onChange={(v) => setBrush({ ...brush, strength: v })} />
+        </>
+      )}
+      {strokes.length > 0 && (
+        <div className="row">
+          <button className="btn small" aria-label="Desfazer última pincelada de corpo" onClick={() => change('Corpo: desfazer pincelada', { liquify: strokes.slice(0, -1) })}>
+            <Undo2 size={14} /> Última pincelada
+          </button>
+          <button className="btn small" aria-label="Zerar editor de corpo" onClick={() => change('Corpo: zerado', { liquify: [] })}>
+            <Trash2 size={14} /> Zerar corpo
+          </button>
+        </div>
+      )}
+      <div className="quiet">
+        {tool
+          ? 'Use um pincel maior que a área e passadas curtas. Empurrar: arraste o contorno para onde ele deve ir. ESC desliga o pincel.'
+          : 'Afine cintura, braços e rosto ou ajuste contornos com um pincel de liquidificar. Antes (Y) mostra o original.'}
+      </div>
     </details>
   )
 }

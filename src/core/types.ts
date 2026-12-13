@@ -107,6 +107,20 @@ export interface Adjustments {
   areas: AreaFix[]
   /** Correções manuais das máscaras da IA (pele, olhos, dentes, pessoa recortada do fundo). */
   maskEdits: MaskEdit[]
+  /** Editor de corpo: pinceladas de liquidificar (empurrar, afinar, engordar, restaurar). */
+  liquify: LiquifyStroke[]
+}
+
+export type LiquifyMode = 'empurrar' | 'afinar' | 'engordar' | 'restaurar'
+
+export interface LiquifyStroke {
+  mode: LiquifyMode
+  /** Caminho do pincel, normalizado (x, y, x, y...). */
+  pts: number[]
+  /** Diâmetro relativo à largura da foto. */
+  size: number
+  /** 0..100 */
+  strength: number
 }
 
 export type MaskTarget = 'pele' | 'olhos' | 'dentes' | 'pessoa'

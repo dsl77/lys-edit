@@ -12,6 +12,13 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "corpo empurrar": "Arraste o contorno (cintura, braço, ombro) para onde ele deve ir; o que está em volta acompanha suavemente.",
+  "corpo afinar": "Passe o pincel sobre a área para encolhê-la em direção ao centro do pincel. Bom para cintura, braços e queixo.",
+  "corpo engordar": "Passe o pincel para expandir a área a partir do centro do pincel. Bom para olhos ou para recuperar volume.",
+  "corpo restaurar": "Devolve ao original, aos poucos, as áreas deformadas onde o pincel passar.",
+  "desfazer última pincelada de corpo": "Desfaz só a última pincelada do editor de corpo.",
+  "zerar editor de corpo": "Apaga todas as pinceladas do editor de corpo nesta foto.",
+  "editor de corpo": "Inclui as pinceladas do editor de corpo ao copiar ou sincronizar. Vem desligado porque cada foto tem as suas.",
   "ajustar máscara pele": "Liga o pincel para corrigir à mão a máscara de pele usada no retoque (suavizar pele). Só ela aparece colorida enquanto você pinta.",
   "ajustar máscara olhos": "Liga o pincel para corrigir à mão a máscara dos olhos (brilho dos olhos, olhos vermelhos).",
   "ajustar máscara dentes": "Liga o pincel para corrigir à mão a máscara dos dentes (clarear dentes).",
@@ -321,6 +328,8 @@ export const HINTS: Record<string, string> = {
 
 /** Dicas dos controles deslizantes, pelo rótulo. */
 export const SLIDER_HINTS: Record<string, string> = {
+  "tamanho do pincel de corpo": "Tamanho do pincel do editor de corpo. Use maior que a área a mexer, para a deformação ficar suave.",
+  "força do pincel de corpo": "Quanto cada passada do pincel de corpo deforma. Valores baixos dão mais controle.",
   "olhos vermelhos": "Tira o vermelho do flash nas pupilas, nos olhos que a IA encontrou.",
   "reflexo nos óculos": "Diminui os reflexos claros nas lentes dos óculos, em volta dos olhos encontrados pela IA.",
   "corrigir foto desfocada": "Recupera nitidez de fotos levemente fora de foco ou tremidas, sem criar halos.",

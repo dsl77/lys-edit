@@ -5,6 +5,7 @@ import type { Spot } from './types'
 import type { Adjustments } from './types'
 import { buildToneLut, hasTone, toHalf } from './curves'
 import { frameSize } from './geometry'
+import { buildWarp, liquifyKey } from './liquify'
 
 /** Matriz da calibração (primárias com matiz e saturação próprias), em coluna, preservando o branco. */
 export function calibrationMatrix(a: Partial<Adjustments>): number[] | undefined {
@@ -134,6 +135,8 @@ uniform mat3 u_cal;
 uniform float u_shadowTint;
 uniform vec3 u_gradeMid, u_gradeGlobal;
 uniform float u_gradeMidAmt, u_gradeGlobalAmt, u_gradeBlend;
+uniform sampler2D u_warp; // editor de corpo: deslocamento (RG) em coordenadas da foto
+uniform int u_hasWarp;
 uniform sampler2D u_area; // R remover, G tatuagem, B roupa, A dissolver/recuperar
 uniform int u_hasArea;
 uniform float u_redEye, u_glare, u_deblur, u_restore;
@@ -244,6 +247,7 @@ vec3 blurAt(vec2 uv, float lod) {
 
 void main() {
   v_uv = geo(v_out);
+  if (u_hasWarp == 1) v_uv += texture(u_warp, v_uv).rg;
   if (v_uv.x < -0.002 || v_uv.y < -0.002 || v_uv.x > 1.002 || v_uv.y > 1.002) {
     o = vec4(0.07, 0.09, 0.1, 1.0);
     return;
@@ -638,6 +642,8 @@ export class Renderer {
   /** Pinceladas já preenchidas (o cálculo só refaz quando elas mudam). */
   fillKey = ''
   private areaTex: WebGLTexture | null = null
+  private warpTex: WebGLTexture | null = null
+  private warpKey = ''
 
   /** Espaço de cor da saída: sRGB ou Display P3 (gamut maior, telas e celulares modernos). */
   readonly p3: boolean
@@ -930,6 +936,30 @@ export class Renderer {
   }
 
   /** Máscara das áreas pintadas (R remover, G tatuagem, B roupa, A dissolver/recuperar). */
+  /** Campo do editor de corpo: só refaz quando as pinceladas ou o tamanho da foto mudam. */
+  private setWarp(a: Adjustments) {
+    const gl = this.gl
+    const key = liquifyKey(a.liquify)
+    const full = key && `${key}|${this.width}x${this.height}`
+    if (full === this.warpKey) return
+    this.warpKey = full
+    if (this.warpTex) gl.deleteTexture(this.warpTex)
+    this.warpTex = null
+    const f = key ? buildWarp(a.liquify, this.width, this.height) : undefined
+    if (!f) return
+    const half = new Uint16Array(f.data.length)
+    for (let i = 0; i < f.data.length; i++) half[i] = toHalf(f.data[i])
+    this.warpTex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, this.warpTex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, f.width, f.height, 0, gl.RG, gl.HALF_FLOAT, half)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
   setAreaMask(mask: { data: Uint8Array; width: number; height: number } | undefined) {
     const gl = this.gl
     if (this.areaTex) gl.deleteTexture(this.areaTex)
@@ -1079,6 +1109,11 @@ export class Renderer {
     gl.uniform1f(this.u('u_glare'), (a.glassesGlare ?? 0) / 100)
     gl.uniform1f(this.u('u_deblur'), (a.deblur ?? 0) / 100)
     gl.uniform1f(this.u('u_restore'), (a.restoreOld ?? 0) / 100)
+    this.setWarp(a)
+    gl.activeTexture(gl.TEXTURE8)
+    gl.bindTexture(gl.TEXTURE_2D, this.warpTex)
+    gl.uniform1i(this.u('u_warp'), 8)
+    gl.uniform1i(this.u('u_hasWarp'), this.warpTex ? 1 : 0)
     gl.activeTexture(gl.TEXTURE7)
     gl.bindTexture(gl.TEXTURE_2D, this.areaTex)
     gl.uniform1i(this.u('u_area'), 7)
@@ -1217,6 +1252,7 @@ export class Renderer {
     if (this.lutTex) gl.deleteTexture(this.lutTex)
     if (this.toneTex) gl.deleteTexture(this.toneTex)
     if (this.areaTex) gl.deleteTexture(this.areaTex)
+    if (this.warpTex) gl.deleteTexture(this.warpTex)
     this.dropFill()
     this.clearHeal()
     if (this.healProgram) gl.deleteProgram(this.healProgram)
