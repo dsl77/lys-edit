@@ -1237,5 +1237,15 @@
  "Força do pincel de corpo": "Fuerza del pincel de cuerpo",
  "Zerar corpo": "Reiniciar cuerpo",
  "Use um pincel maior que a área e passadas curtas. Empurrar: arraste o contorno para onde ele deve ir. ESC desliga o pincel.": "Usa un pincel más grande que el área y pasadas cortas. Empujar: arrastra el contorno hacia donde debe ir. ESC apaga el pincel.",
- "Afine cintura, braços e rosto ou ajuste contornos com um pincel de liquidificar. Antes (Y) mostra o original.": "Afina cintura, brazos y rostro o ajusta contornos con un pincel de licuar. Antes (Y) muestra el original."
+ "Afine cintura, braços e rosto ou ajuste contornos com um pincel de liquidificar. Antes (Y) mostra o original.": "Afina cintura, brazos y rostro o ajusta contornos con un pincel de licuar. Antes (Y) muestra el original.",
+ "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno dele e aplica este pincel só no objeto.": "Arrastra una caja alrededor de un objeto de la foto: la IA encuentra su contorno y aplica este pincel solo en el objeto.",
+ "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno e o ajuste local vale só nele. Depois, pinte ou apague para corrigir.": "Arrastra una caja alrededor de un objeto de la foto: la IA encuentra el contorno y el ajuste local se aplica solo ahí. Después, pinta o borra para corregir.",
+ "Cria um ajuste local só para um objeto: arraste uma caixa em volta dele e a IA acha o contorno.": "Crea un ajuste local solo para un objeto: arrastra una caja a su alrededor y la IA encuentra el contorno.",
+ "Selecionar objeto": "Seleccionar objeto",
+ "Objeto": "Objeto",
+ "Arraste uma caixa em volta do objeto: a IA acha o contorno dele.": "Arrastra una caja alrededor del objeto: la IA encuentra su contorno.",
+ "Pinte sobre a foto ou selecione um objeto com uma caixa. ESC desliga o pincel.": "Pinta sobre la foto o selecciona un objeto con una caja. ESC apaga el pincel.",
+ "Arraste uma caixa em volta do objeto: a IA acha o contorno. Depois, pinte ou apague para corrigir.": "Arrastra una caja alrededor del objeto: la IA encuentra el contorno. Después, pinta o borra para corregir.",
+ "Pinte sobre a foto ou use Objeto para selecionar com uma caixa. Use Apagar para corrigir.": "Pinta sobre la foto o usa Objeto para seleccionar con una caja. Usa Borrar para corregir.",
+ "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No encontré un objeto en esa caja. Prueba una caja más ajustada a su alrededor."
 }

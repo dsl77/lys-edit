@@ -1,3 +1,4 @@
+import { drawObjects } from './objectSelect'
 import { MAX_LOCALS } from './adjustments'
 import type { LocalAdjustment } from './types'
 
@@ -56,7 +57,9 @@ function layer(l: LocalAdjustment, w: number, h: number): Uint8ClampedArray {
     sctx.lineJoin = 'round'
     sctx.strokeStyle = '#fff'
     sctx.fillStyle = '#fff'
-    let maxSize = 0
+    // Objetos selecionados por caixa entram primeiro; as pinceladas somam ou apagam por cima.
+    drawObjects(sctx, l.objects, w, h)
+    let maxSize = l.objects?.length ? Math.min(w, h) * 0.02 : 0
     for (const st of l.strokes) {
       sctx.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over'
       sctx.lineWidth = Math.max(1, st.size * w)

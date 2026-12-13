@@ -137,6 +137,8 @@ export interface AreaFix {
   id: string
   kind: AreaKind
   strokes: Stroke[]
+  /** Objetos selecionados por caixa, somados à área pintada. */
+  objects?: ObjMask[]
   /** 0..100: força (dissolver, roupa, tatuagem). */
   amount: number
 }
@@ -179,12 +181,25 @@ export interface LocalAdjustment {
   feather: number // 0..100
   invert: boolean
   strokes: Stroke[]
+  /** Objetos selecionados por caixa (pincel): entram na máscara antes das pinceladas. */
+  objects?: ObjMask[]
   exposure: number // -3..3 EV
   contrast: number // -100..100
   temperature: number
   tint: number
   saturation: number
   sharpen: number // -100..100 (negativo suaviza)
+}
+
+/** Objeto selecionado por caixa: máscara (mw x mh, 16 níveis, RLE em base64) posta na região x,y,w,h (0..1). */
+export interface ObjMask {
+  x: number
+  y: number
+  w: number
+  h: number
+  mw: number
+  mh: number
+  rle: string
 }
 
 export interface Analysis {

@@ -1,5 +1,6 @@
 import InpaintWorker from './inpaint.worker.ts?worker&inline'
-import type { AreaFix, AreaKind, Stroke } from './types'
+import type { AreaFix, AreaKind, ObjMask, Stroke } from './types'
+import { drawObjects } from './objectSelect'
 import type { Renderer } from './renderer'
 
 export const AREA_KINDS: { kind: AreaKind; label: string; amount: number }[] = [
@@ -11,14 +12,15 @@ export const AREA_KINDS: { kind: AreaKind; label: string; amount: number }[] = [
 ]
 
 /** Pinta as pinceladas num canal (0..255), com borda suave proporcional ao pincel. */
-function paint(strokes: Stroke[], w: number, h: number, feather: number, reg = { x: 0, y: 0, w, h }): Uint8ClampedArray {
+function paint(strokes: Stroke[], w: number, h: number, feather: number, reg = { x: 0, y: 0, w, h }, objects?: ObjMask[]): Uint8ClampedArray {
   const sharp = new OffscreenCanvas(reg.w, reg.h)
   const s = sharp.getContext('2d')!
   s.translate(-reg.x, -reg.y)
   s.lineCap = 'round'
   s.lineJoin = 'round'
   s.strokeStyle = '#fff'
-  let maxSize = 0
+  drawObjects(s, objects, w, h)
+  let maxSize = Math.min(w, h) * 0.01 * (objects?.length ? 1 : 0)
   for (const st of strokes) {
     s.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over'
     s.lineWidth = Math.max(1, st.size * w)
@@ -44,11 +46,12 @@ function paint(strokes: Stroke[], w: number, h: number, feather: number, reg = {
   return out
 }
 
-const strokesOf = (areas: AreaFix[], kinds: AreaKind[]) => areas.filter((a) => kinds.includes(a.kind) && a.strokes.length)
+const has = (a: AreaFix) => a.strokes.length > 0 || (a.objects?.length ?? 0) > 0
+const strokesOf = (areas: AreaFix[], kinds: AreaKind[]) => areas.filter((a) => kinds.includes(a.kind) && has(a))
 
 /** Máscara das áreas para o passo principal (até 1024 px): R remover, G tatuagem, B roupa, A dissolver/recuperar. */
 export function buildAreaMask(areas: AreaFix[] | undefined, imgW: number, imgH: number) {
-  const list = (areas ?? []).filter((a) => a.strokes.length)
+  const list = (areas ?? []).filter(has)
   if (!list.length || !imgW || !imgH) return undefined
   const k = Math.min(1, 1024 / Math.max(imgW, imgH))
   const w = Math.max(1, Math.round(imgW * k))
@@ -59,7 +62,7 @@ export function buildAreaMask(areas: AreaFix[] | undefined, imgW: number, imgH: 
   }
   for (const a of list) {
     const ch = { remover: 0, tatuagem: 1, roupa: 2, dissolver: 3, recuperar: 3 }[a.kind]
-    put(ch, paint(a.strokes, w, h, a.kind === 'roupa' || a.kind === 'dissolver' ? 0.35 : 0.15), a.kind === 'recuperar' ? 1 : a.amount / 100)
+    put(ch, paint(a.strokes, w, h, a.kind === 'roupa' || a.kind === 'dissolver' ? 0.35 : 0.15, undefined, a.objects), a.kind === 'recuperar' ? 1 : a.amount / 100)
   }
   return { data, width: w, height: h }
 }
@@ -85,7 +88,7 @@ function runInpaint(rgba: Float32Array, width: number, height: number, mask: Uin
 /** Chave do preenchimento: muda só quando as pinceladas de remover/tatuagem mudam. */
 export function fillKey(areas: AreaFix[] | undefined, w: number, h: number): string {
   const list = strokesOf(areas ?? [], ['remover', 'tatuagem'])
-  return list.length ? JSON.stringify([w, h, list.map((a) => [a.kind, a.strokes])]) : ''
+  return list.length ? JSON.stringify([w, h, list.map((a) => [a.kind, a.strokes, a.objects ?? []])]) : ''
 }
 
 /**
@@ -117,6 +120,12 @@ export async function updateFill(r: Renderer, areas: AreaFix[] | undefined, isCu
       y0 = Math.min(y0, st.pts[i + 1] - pad * (W / H))
       y1 = Math.max(y1, st.pts[i + 1] + pad * (W / H))
     }
+  for (const ob of [...rem, ...tat].flatMap((a) => a.objects ?? [])) {
+    x0 = Math.min(x0, ob.x)
+    y0 = Math.min(y0, ob.y)
+    x1 = Math.max(x1, ob.x + ob.w)
+    y1 = Math.max(y1, ob.y + ob.h)
+  }
   const bw = (x1 - x0) * W
   const bh = (y1 - y0) * H
   const margin = Math.max(48, Math.max(bw, bh) * 0.9)
@@ -127,7 +136,7 @@ export async function updateFill(r: Renderer, areas: AreaFix[] | undefined, isCu
   if (rw < 8 || rh < 8) return false
   // Pinta só a região em volta das pinceladas, na resolução da foto.
   const reg = { x: rx, y: ry, w: rw, h: rh }
-  const full = (list: AreaFix[]) => (list.length ? paint(list.flatMap((a) => a.strokes), W, H, 0, reg) : undefined)
+  const full = (list: AreaFix[]) => (list.length ? paint(list.flatMap((a) => a.strokes), W, H, 0, reg, list.flatMap((a) => a.objects ?? [])) : undefined)
   const mRem = full(rem)
   const mTat = full(tat)
   const hole = new Uint8Array(rw * rh)
@@ -154,7 +163,7 @@ export async function updateFill(r: Renderer, areas: AreaFix[] | undefined, isCu
   const filled = await runInpaint(src, rw, rh, grown)
   if (!isCurrent()) return false
   // Alfa: peso da troca (borda suave); negativo marca tatuagem (o passo devolve a textura da pele).
-  const soft = paint([...rem, ...tat].flatMap((a) => a.strokes), W, H, 0.12, reg)
+  const soft = paint([...rem, ...tat].flatMap((a) => a.strokes), W, H, 0.12, reg, [...rem, ...tat].flatMap((a) => a.objects ?? []))
   for (let y = 0; y < rh; y++)
     for (let x = 0; x < rw; x++) {
       const i = y * rw + x

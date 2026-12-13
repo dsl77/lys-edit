@@ -1,4 +1,4 @@
-import { Brush, Circle, Eye, EyeOff, FlipHorizontal2, Layers3, MoveVertical, Trash2 } from 'lucide-react'
+import { BoxSelect, Brush, Circle, Eye, EyeOff, FlipHorizontal2, Layers3, MoveVertical, Trash2 } from 'lucide-react'
 import { LOCAL_LABELS, MAX_LOCALS, newLocal } from '../core/adjustments'
 import type { Adjustments, LocalAdjustment, LocalKind } from '../core/types'
 import { Slider } from './controls'
@@ -17,6 +17,8 @@ export function LocalsSection({
   setShowMask,
   change,
   changeLocal,
+  objectPick,
+  setObjectPick,
 }: {
   adj: Adjustments
   selectedId?: string
@@ -27,6 +29,8 @@ export function LocalsSection({
   setShowMask: (v: boolean) => void
   change: (label: string, patch: Partial<Adjustments>) => void
   changeLocal: (id: string, patch: Partial<LocalAdjustment>, label: string) => void
+  objectPick: boolean
+  setObjectPick: (v: boolean) => void
 }) {
   const locals = adj.locals ?? []
   const sel = locals.find((l) => l.id === selectedId)
@@ -35,6 +39,14 @@ export function LocalsSection({
     change(`Novo ajuste local: ${LOCAL_LABELS[kind]}`, { locals: [...locals, l] })
     onSelect(l.id)
     if (kind === 'brush') setShowMask(true)
+  }
+  // Novo ajuste já na seleção de objeto: arraste uma caixa em volta dele.
+  const addObject = () => {
+    const l = newLocal('brush')
+    change('Novo ajuste local: Objeto', { locals: [...locals, l] })
+    onSelect(l.id)
+    setShowMask(true)
+    setTimeout(() => setObjectPick(true), 0)
   }
   const remove = (id: string) => {
     change('Ajuste local removido', { locals: locals.filter((l) => l.id !== id) })
@@ -58,6 +70,9 @@ export function LocalsSection({
             </button>
           )
         })}
+        <button className="btn small" style={{ flex: 1 }} disabled={locals.length >= MAX_LOCALS} onClick={addObject} aria-label="Novo ajuste por objeto">
+          <BoxSelect size={14} /> Objeto
+        </button>
       </div>
       {locals.length > 0 && (
         <div className="locals-list">
@@ -99,6 +114,9 @@ export function LocalsSection({
                 <button className="btn small" style={{ flex: 1 }} aria-pressed={brush.erase} onClick={() => setBrush({ ...brush, erase: true })}>
                   Apagar
                 </button>
+                <button className="btn small" style={{ flex: 1 }} aria-pressed={objectPick} onClick={() => setObjectPick(!objectPick)}>
+                  <BoxSelect size={14} /> Objeto
+                </button>
               </div>
               <Slider label="Tamanho do pincel" value={brush.size} min={2} max={100} defaultValue={30} onChange={(v) => setBrush({ ...brush, size: v })} />
             </>
@@ -115,7 +133,9 @@ export function LocalsSection({
               ? 'Arraste as pontas na foto: o efeito é pleno na linha contínua e some na tracejada.'
               : sel.kind === 'radial'
                 ? 'Arraste o centro para mover e as alças para mudar o tamanho.'
-                : 'Pinte sobre a foto. Use Apagar para corrigir.'}
+                : objectPick
+                  ? 'Arraste uma caixa em volta do objeto: a IA acha o contorno. Depois, pinte ou apague para corrigir.'
+                  : 'Pinte sobre a foto ou use Objeto para selecionar com uma caixa. Use Apagar para corrigir.'}
           </div>
         </>
       )}

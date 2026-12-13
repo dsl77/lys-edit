@@ -1292,5 +1292,15 @@
  "Força do pincel de corpo": "Body brush strength",
  "Zerar corpo": "Reset body",
  "Use um pincel maior que a área e passadas curtas. Empurrar: arraste o contorno para onde ele deve ir. ESC desliga o pincel.": "Use a brush larger than the area and short passes. Push: drag the outline to where it should go. ESC turns the brush off.",
- "Afine cintura, braços e rosto ou ajuste contornos com um pincel de liquidificar. Antes (Y) mostra o original.": "Slim waist, arms and face or adjust outlines with a liquify brush. Before (Y) shows the original."
+ "Afine cintura, braços e rosto ou ajuste contornos com um pincel de liquidificar. Antes (Y) mostra o original.": "Slim waist, arms and face or adjust outlines with a liquify brush. Before (Y) shows the original.",
+ "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno dele e aplica este pincel só no objeto.": "Drag a box around an object in the photo: the AI finds its outline and applies this brush only to the object.",
+ "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno e o ajuste local vale só nele. Depois, pinte ou apague para corrigir.": "Drag a box around an object in the photo: the AI finds the outline and the local adjustment applies only there. Then paint or erase to fix it.",
+ "Cria um ajuste local só para um objeto: arraste uma caixa em volta dele e a IA acha o contorno.": "Creates a local adjustment for one object only: drag a box around it and the AI finds the outline.",
+ "Selecionar objeto": "Select object",
+ "Objeto": "Object",
+ "Arraste uma caixa em volta do objeto: a IA acha o contorno dele.": "Drag a box around the object: the AI finds its outline.",
+ "Pinte sobre a foto ou selecione um objeto com uma caixa. ESC desliga o pincel.": "Paint over the photo or select an object with a box. ESC turns the brush off.",
+ "Arraste uma caixa em volta do objeto: a IA acha o contorno. Depois, pinte ou apague para corrigir.": "Drag a box around the object: the AI finds the outline. Then paint or erase to fix it.",
+ "Pinte sobre a foto ou use Objeto para selecionar com uma caixa. Use Apagar para corrigir.": "Paint over the photo or use Object to select with a box. Use Erase to fix it.",
+ "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No object found in that box. Try a tighter box around it."
 }

@@ -10,6 +10,8 @@ import { mainFaces } from '../core/faces'
 import { loadBackground, loadExtras, loadIntoRenderer, refreshMasks } from '../core/source'
 import { MASK_TARGETS } from '../core/faceMask'
 import { LIQUIFY_MODES } from '../core/liquify'
+import { pickObject } from '../core/objectSelect'
+import { BoxOverlay } from './BoxOverlay'
 import { saveBackground } from '../core/catalog'
 import { buildLocalMask } from '../core/localMask'
 import { AREA_KINDS, buildAreaMask, updateFill } from '../core/areas'
@@ -67,6 +69,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
   const [areaBrush, setAreaBrush] = useState({ size: 20, erase: false })
   const [maskTool, setMaskToolState] = useState<MaskTarget>()
   const [bodyTool, setBodyToolState] = useState<LiquifyMode>()
+  const [objectPick, setObjectPick] = useState(false)
   const [bodyBrush, setBodyBrush] = useState({ size: 60, strength: 50 })
   const [maskBrush, setMaskBrush] = useState({ size: 24, erase: false })
   const [filling, setFilling] = useState(false)
@@ -172,7 +175,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
 
   // Máscaras dos ajustes locais: só são redesenhadas quando a geometria muda
   // (mexer na exposição de um ajuste local não refaz a máscara).
-  const localKey = JSON.stringify((adj?.locals ?? []).map((l) => [l.kind, l.x1, l.y1, l.x2, l.y2, l.rx, l.ry, l.feather, l.invert, l.strokes]))
+  const localKey = JSON.stringify((adj?.locals ?? []).map((l) => [l.kind, l.x1, l.y1, l.x2, l.y2, l.rx, l.ry, l.feather, l.invert, l.strokes, l.objects?.length ?? 0]))
   const localsRef = useRef(adj?.locals)
   localsRef.current = adj?.locals
   useEffect(() => {
@@ -184,7 +187,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
 
 
   // Retoque por área: máscara na hora; o preenchimento (remover/tatuagem) roda em segundo plano.
-  const areaKey = JSON.stringify((adj?.areas ?? []).map((a) => [a.kind, a.amount, a.strokes]))
+  const areaKey = JSON.stringify((adj?.areas ?? []).map((a) => [a.kind, a.amount, a.strokes, a.objects?.length ?? 0, a.objects?.[a.objects.length - 1]?.rle.length]))
   const areasRef = useRef(adj?.areas)
   areasRef.current = adj?.areas
   useEffect(() => {
@@ -430,6 +433,28 @@ export function EditorView({ api }: { api: CatalogApi }) {
   }
 
   const selectedLocal = adj?.locals?.find((l) => l.id === localId)
+  // Seleção de objeto por caixa: vale para o pincel de área ligado ou para o ajuste local de pincel.
+  const pickTarget = areaTool ? 'area' : selectedLocal?.kind === 'brush' ? 'local' : undefined
+  useEffect(() => {
+    if (!pickTarget) setObjectPick(false)
+  }, [pickTarget, localId, areaTool])
+  const onObjectBox = (box: { x: number; y: number; w: number; h: number }) => {
+    const r = rendererRef.current
+    setObjectPick(false)
+    if (!r || !adj) return
+    const ob = pickObject(r, box)
+    if (!ob) return notify('Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.')
+    if (areaTool) {
+      const list = adj.areas ?? []
+      const info = AREA_KINDS.find((k) => k.kind === areaTool)!
+      const cur = list.find((a) => a.kind === areaTool)
+      const next = cur ? list.map((a) => (a.kind === areaTool ? { ...a, objects: [...(a.objects ?? []), ob] } : a)) : [...list, { id: crypto.randomUUID(), kind: areaTool, strokes: [], objects: [ob], amount: info.amount }]
+      change(`${info.label}: objeto selecionado`, { areas: next })
+    } else if (selectedLocal) {
+      changeLocal(selectedLocal.id, { objects: [...(selectedLocal.objects ?? []), ob] }, 'Objeto selecionado')
+      setShowLocal(true)
+    }
+  }
   const changeLocal = (id: string, patch: Partial<LocalAdjustment>, label: string) => {
     if (!adj) return
     change(label, { locals: adj.locals.map((l) => (l.id === id ? { ...l, ...patch } : l)) })
@@ -668,6 +693,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
       else if (!mod && k === 'h') toggleSpotTool(!spotTool)
       else if (!mod && k === 'r') toggleCropTool(!cropTool)
       else if ((k === 'escape' || k === 'enter') && cropTool) toggleCropTool(false)
+      else if (k === 'escape' && objectPick) setObjectPick(false)
       else if (k === 'escape' && areaTool) setAreaTool(undefined)
       else if (k === 'escape' && maskTool) setMaskTool(undefined)
       else if (k === 'escape' && bodyTool) setBodyTool(undefined)
@@ -889,7 +915,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
             </div>
           )}
           {ready && cropTool && box && srcSize && <CropOverlay box={box} adj={adj} src={srcSize} change={change} />}
-          {ready && !before && areaTool && (
+          {ready && !before && objectPick && pickTarget && <BoxOverlay canvas={canvasRef.current} layout={layoutKey} onBox={onObjectBox} />}
+          {ready && !before && areaTool && !objectPick && (
             <LocalOverlay
               canvas={canvasRef.current}
               layout={layoutKey}
@@ -932,7 +959,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
               onRemove={removeSpot}
             />
           )}
-          {ready && !before && !spotTool && selectedLocal && (
+          {ready && !before && !spotTool && selectedLocal && !(objectPick && pickTarget === 'local') && (
             <LocalOverlay
               canvas={canvasRef.current}
               layout={layoutKey}
@@ -1249,7 +1276,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
         )}
 
         <div className="divider" />
-        <AiRetouchSection adj={adj} change={change} hasFaces={hasFaces} tool={areaTool} setTool={setAreaTool} brush={areaBrush} setBrush={setAreaBrush} filling={filling} />
+        <AiRetouchSection adj={adj} change={change} hasFaces={hasFaces} tool={areaTool} setTool={setAreaTool} brush={areaBrush} setBrush={setAreaBrush} filling={filling} objectPick={objectPick} setObjectPick={setObjectPick} />
         <BodySection adj={adj} change={change} tool={bodyTool} setTool={setBodyTool} brush={bodyBrush} setBrush={setBodyBrush} />
         <MaskEditSection adj={adj} change={change} tool={maskTool} setTool={setMaskTool} brush={maskBrush} setBrush={setMaskBrush} />
         <div className="divider" />
@@ -1277,9 +1304,6 @@ export function EditorView({ api }: { api: CatalogApi }) {
               setAreaToolState(undefined)
               setMaskToolState(undefined)
               setBodyToolState(undefined)
-      setBodyToolState(undefined)
-      setMaskToolState(undefined)
-      setBodyToolState(undefined)
             }
           }}
           brush={brush}
@@ -1288,6 +1312,8 @@ export function EditorView({ api }: { api: CatalogApi }) {
           setShowMask={setShowLocal}
           change={change}
           changeLocal={changeLocal}
+          objectPick={objectPick}
+          setObjectPick={setObjectPick}
         />
         <div className="divider" />
         <h3>

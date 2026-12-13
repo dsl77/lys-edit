@@ -895,12 +895,13 @@ export class Renderer {
   }
 
   /** Lê uma região da foto original (RGBA 0..1), para o preenchimento de áreas. */
-  readSource(x: number, y: number, w: number, h: number): Float32Array | undefined {
+  readSource(x: number, y: number, w: number, h: number, level = 0): Float32Array | undefined {
     const gl = this.gl
     if (!this.texture) return undefined
     const fbo = gl.createFramebuffer()
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, 0)
+    // level > 0 lê de um nível reduzido (mipmap): x, y, w, h já vêm nessa escala.
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, level)
     let out: Float32Array | undefined
     if (this.half && gl.getExtension('EXT_color_buffer_float') && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
       out = new Float32Array(w * h * 4)

@@ -1,4 +1,4 @@
-import { Activity, Bot, Brush, Crop, Minus, PersonStanding, Plus, Undo2, Eraser, Trash2, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Activity, Bot, Brush, Crop, Minus, PersonStanding, BoxSelect, Plus, Undo2, Eraser, Trash2, FlipHorizontal2, FlipVertical2, Focus, Glasses, Layers, RotateCcw, RotateCw, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CURVE_PRESETS, curveFn, curvePairs, type CurveKey } from '../core/curves'
 import { applyAspect, aspectOf, ASPECTS, constrainCrop, frameSize, maxCrop } from '../core/geometry'
@@ -395,6 +395,8 @@ export function FiltersSection({ onApply, onHover }: { onApply: (p: Preset) => v
 
 /** Retoque IA: correções automáticas e pincéis de área (remover objeto, tatuagem, roupa, dissolver, recuperar). */
 export function AiRetouchSection({
+  objectPick,
+  setObjectPick,
   adj,
   change,
   hasFaces,
@@ -412,6 +414,8 @@ export function AiRetouchSection({
   brush: { size: number; erase: boolean }
   setBrush: (b: { size: number; erase: boolean }) => void
   filling: boolean
+  objectPick: boolean
+  setObjectPick: (v: boolean) => void
 }) {
   const areas = adj.areas ?? []
   const cur = tool ? areas.find((a) => a.kind === tool) : undefined
@@ -434,7 +438,8 @@ export function AiRetouchSection({
       <h3>Pincéis de área</h3>
       <div className="area-tools" role="group" aria-label="Pincéis de área">
         {AREA_KINDS.map((k) => {
-          const n = areas.find((a) => a.kind === k.kind)?.strokes.length ?? 0
+          const fx = areas.find((a) => a.kind === k.kind)
+          const n = (fx?.strokes.length ?? 0) + (fx?.objects?.length ?? 0)
           return (
             <button key={k.kind} className="chip" aria-pressed={tool === k.kind} onClick={() => setTool(tool === k.kind ? undefined : k.kind)}>
               {k.label}
@@ -450,6 +455,9 @@ export function AiRetouchSection({
             <button className="btn small" aria-pressed={brush.erase} onClick={() => setBrush({ ...brush, erase: !brush.erase })}>
               <Eraser size={14} /> {brush.erase ? 'Apagando pincelada' : 'Apagar pincelada'}
             </button>
+            <button className="btn small" aria-pressed={objectPick} onClick={() => setObjectPick(!objectPick)}>
+              <BoxSelect size={14} /> Selecionar objeto
+            </button>
             {cur && (
               <button className="btn small" aria-label="Limpar este pincel" onClick={() => change(`${info?.label}: limpo`, { areas: areas.filter((a) => a.kind !== tool) })}>
                 <Trash2 size={14} /> Limpar
@@ -459,7 +467,7 @@ export function AiRetouchSection({
           {cur && tool !== 'remover' && tool !== 'recuperar' && (
             <Slider label="Força do pincel de área" value={cur.amount} min={0} max={100} defaultValue={info?.amount ?? 100} onChange={(v) => change(`${info?.label}: força`, { areas: areas.map((a) => (a.kind === tool ? { ...a, amount: v } : a)) })} />
           )}
-          <div className="quiet">{filling ? 'Preenchendo a área com a textura em volta…' : 'Pinte sobre a foto. ESC desliga o pincel.'}</div>
+          <div className="quiet">{filling ? 'Preenchendo a área com a textura em volta…' : objectPick ? 'Arraste uma caixa em volta do objeto: a IA acha o contorno dele.' : 'Pinte sobre a foto ou selecione um objeto com uma caixa. ESC desliga o pincel.'}</div>
         </>
       )}
     </details>

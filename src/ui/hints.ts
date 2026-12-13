@@ -12,6 +12,9 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "selecionar objeto": "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno dele e aplica este pincel só no objeto.",
+  "objeto": "Arraste uma caixa em volta de um objeto na foto: a IA acha o contorno e o ajuste local vale só nele. Depois, pinte ou apague para corrigir.",
+  "novo ajuste por objeto": "Cria um ajuste local só para um objeto: arraste uma caixa em volta dele e a IA acha o contorno.",
   "corpo empurrar": "Arraste o contorno (cintura, braço, ombro) para onde ele deve ir; o que está em volta acompanha suavemente.",
   "corpo afinar": "Passe o pincel sobre a área para encolhê-la em direção ao centro do pincel. Bom para cintura, braços e queixo.",
   "corpo engordar": "Passe o pincel para expandir a área a partir do centro do pincel. Bom para olhos ou para recuperar volume.",

@@ -582,3 +582,5 @@ input[type=range]:disabled { cursor: default; }
 .lib-form input[type='text'], .lib-form input:not([type]), .lib-form select, .lib-project select, .wf-box input:not([type]), .wf-box select, .lib-sort select { background: rgba(0,0,0,0.25); border: 1px solid var(--line-2); border-radius: 10px; min-height: 34px; padding: 0 10px; color: inherit; width: 100%; min-width: 0; }
 .lib-sort select { width: auto; min-height: 30px; }
 .lib-form input:focus, .lib-form select:focus, .lib-project select:focus, .wf-box input:not([type=range]):focus, .wf-box select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.local-overlay.box-pick { cursor: crosshair; }
+.pick-box { fill: rgba(168, 240, 208, 0.12); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; }
