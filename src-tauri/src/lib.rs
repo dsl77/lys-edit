@@ -427,7 +427,32 @@ async fn find_adobe_profile(make: String, model: String) -> Result<Response, Str
 }
 
 /// Cabeçalhos HTTP só levam ASCII: nomes com acento chegam codificados (encodeURIComponent).
-fn percent_decode(s: &str) -> String {
+mod galeria;
+
+/// Liga o servidor da galeria (só quando o fotógrafo pede) e devolve os endereços.
+#[tauri::command]
+fn gallery_serve(app: AppHandle, state: State<'_, galeria::GalleryServer>, port: u16) -> Result<galeria::ServeInfo, String> {
+  state.start(port, move |ev| {
+    let _ = app.emit("lys://galeria-selecao", ev);
+  })
+}
+
+#[tauri::command]
+fn gallery_stop(state: State<'_, galeria::GalleryServer>) {
+  state.stop();
+}
+
+#[tauri::command]
+fn gallery_publish(state: State<'_, galeria::GalleryServer>, token: String, dir: String) -> Result<(), String> {
+  state.publish(&token, &dir)
+}
+
+#[tauri::command]
+fn gallery_unpublish(state: State<'_, galeria::GalleryServer>, token: String) {
+  state.unpublish(&token);
+}
+
+pub(crate) fn percent_decode(s: &str) -> String {
   let b = s.as_bytes();
   let mut out = Vec::with_capacity(b.len());
   let mut i = 0;
@@ -559,7 +584,8 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .manage(Watcher::default())
     .manage(Camera::default())
-    .invoke_handler(tauri::generate_handler![lrcat_read, find_adobe_profile, trash_photos, open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop])
+    .manage(galeria::GalleryServer::default())
+    .invoke_handler(tauri::generate_handler![lrcat_read, find_adobe_profile, trash_photos, open_folder, import_probe, raw_info, raw_preview, raw_develop, dcp_info, scan_paths, read_photo, paths_exist, write_export, copy_verified, watch_folders, camera_list, camera_start, camera_shoot, camera_stop, gallery_serve, gallery_stop, gallery_publish, gallery_unpublish])
     .run(tauri::generate_context!())
     .expect("erro ao iniciar o LYS EDIT");
 }

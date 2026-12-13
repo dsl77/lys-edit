@@ -12,6 +12,12 @@ export function hintKey(text: string): string {
 
 /** Dicas de botões, abas e campos, pelo texto visível (normalizado por `hintKey`). */
 export const HINTS: Record<string, string> = {
+  "ligar galeria neste computador": "Liga o servidor da galeria neste computador. Os clientes abrem pelo link enquanto o NORVA Pro estiver aberto.",
+  "desligar galeria neste computador": "Desliga o servidor: os links param de funcionar até você ligar de novo.",
+  "adicionar galeria já criada": "Escolha a pasta de uma galeria criada antes (com index.html) para entregar por este computador.",
+  "porta da galeria": "Porta usada pelo link da galeria. Mude só se outro programa já usa a 8765. Para clientes fora do estúdio, libere esta porta no roteador.",
+  "copiar link da galeria": "Copia o link desta galeria para mandar ao cliente por WhatsApp ou e-mail.",
+  "tirar galeria da lista": "Tira esta galeria do ar e da lista. A pasta com as fotos continua no computador.",
   "retocar rosto": "Liga ou desliga o retoque de pele, olhos e dentes só neste rosto. Útil em fotos de grupo, para não retocar crianças ou quem não precisa.",
   "abrir olhos do rosto": "Procura a mesma pessoa de olhos abertos em outras fotos da sequência e troca só a região dos olhos.",
   "desfazer troca de olhos do rosto": "Volta aos olhos originais desta foto.",

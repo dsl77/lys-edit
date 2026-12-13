@@ -1,3 +1,4 @@
+import { addHosted, HostedGalleries } from './HostedGalleries'
 import { FileArchive, FolderDown, Globe, ImagePlus, Stamp, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { CatalogApi } from '../App'
@@ -34,6 +35,7 @@ export function GallerySection({
 }) {
   const [opt, setOptState] = useState<GalleryOptions>(loadOpts)
   const [size, setSize] = useState(2048)
+  const [hostedVer, setHostedVer] = useState(0)
   const [logo, setLogo] = useState<ImageBitmap>()
   const logoInput = useRef<HTMLInputElement>(null)
   const preview = useRef<HTMLCanvasElement>(null)
@@ -124,7 +126,12 @@ export function GallerySection({
     onJob(j, undefined, sink.label)
     const { files } = await j.run(targets, settings, sink, (s) => onJob(j, s, sink.label))
     onJob(null, undefined)
-    if (files) api.notify(`Galeria "${title}" criada com ${files} fotos em ${sink.label}. Abra o index.html ou publique a pasta.`)
+    const dir = (inner as { dir?: string }).dir
+    if (files && isDesktop() && dir) {
+      addHosted(dir, title)
+      setHostedVer((v) => v + 1)
+      api.notify(`Galeria "${title}" criada com ${files} fotos em ${sink.label}. Ela já está em "Galeria neste computador": ligue para mandar o link ao cliente.`)
+    } else if (files) api.notify(`Galeria "${title}" criada com ${files} fotos em ${sink.label}. Abra o index.html ou publique a pasta.`)
   }
 
   return (
@@ -254,6 +261,7 @@ export function GallerySection({
         </button>
         <span className="quiet">{targets.length} fotos.{opt.embed ? ' Sai um arquivo só (index.html).' : ''} Sem download, a galeria bloqueia botão direito, arrastar e salvar; para proteger de verdade contra cópia, use também a marca d'água.</span>
       </div>
+      {isDesktop() && <HostedGalleries notify={api.notify} version={hostedVer} />}
     </section>
   )
 }

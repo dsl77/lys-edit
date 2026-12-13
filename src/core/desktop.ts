@@ -171,3 +171,26 @@ export async function readLrcat(path: string): Promise<LrCatalogData> {
 export async function trashPhotos(paths: string[]): Promise<number> {
   return (await core()).invoke<number>('trash_photos', { paths })
 }
+
+/** Galeria do cliente servida por este computador. */
+export interface ServeInfo {
+  port: number
+  hosts: string[]
+}
+export async function galleryServe(port: number): Promise<ServeInfo> {
+  return (await core()).invoke<ServeInfo>('gallery_serve', { port })
+}
+export async function galleryStop(): Promise<void> {
+  await (await core()).invoke('gallery_stop')
+}
+export async function galleryPublish(token: string, dir: string): Promise<void> {
+  await (await core()).invoke('gallery_publish', { token, dir })
+}
+export async function galleryUnpublish(token: string): Promise<void> {
+  await (await core()).invoke('gallery_unpublish', { token })
+}
+/** Seleções enviadas pelos clientes direto da galeria. */
+export async function onGallerySelection(cb: (e: { token: string; body: string }) => void): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen<{ token: string; body: string }>('lys://galeria-selecao', (e) => cb(e.payload))
+}

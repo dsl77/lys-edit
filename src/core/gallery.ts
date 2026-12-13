@@ -101,6 +101,10 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /** Textos da página do cliente em espanhol e inglês (o modelo é escrito em português). */
 const GALLERY_TEXT: Record<'es' | 'en', Record<string, string>> = {
   es: {
+    "Enviar direto ao fotógrafo": "Enviar directo al fotógrafo",
+    "Enviando...": "Enviando...",
+    "Enviada! O fotógrafo já recebeu a sua seleção.": "¡Enviada! El fotógrafo ya recibió tu selección.",
+    "Não foi possível enviar agora. Copie o código e mande por mensagem.": "No se pudo enviar ahora. Copia el código y envíalo por mensaje.",
     "Toque no coração das fotos que você mais gostou. Quando terminar, envie a sua seleção.": "Toca el corazón de las fotos que más te gustaron. Cuando termines, envía tu selección.",
     " de ": " de ",
     " favoritas · ": " favoritas · ",
@@ -145,6 +149,10 @@ const GALLERY_TEXT: Record<'es' | 'en', Record<string, string>> = {
     "Galeria": "Galería",
   },
   en: {
+    "Enviar direto ao fotógrafo": "Send straight to the photographer",
+    "Enviando...": "Sending...",
+    "Enviada! O fotógrafo já recebeu a sua seleção.": "Sent! The photographer already has your selection.",
+    "Não foi possível enviar agora. Copie o código e mande por mensagem.": "Could not send right now. Copy the code and send it by message.",
     "Toque no coração das fotos que você mais gostou. Quando terminar, envie a sua seleção.": "Tap the heart on the photos you like most. When you are done, send your selection.",
     " de ": " of ",
     " favoritas · ": " favorites · ",
@@ -310,6 +318,11 @@ var send=el('div',{class:'send'},[el('div',{class:'card'},[el('h2',{text:'Sua se
     el('button',{onclick:function(){window.open('https://wa.me/?text='+encodeURIComponent(msg()),'_blank')}},[document.createTextNode('Enviar por WhatsApp')]),
     el('button',{onclick:function(){location.href='mailto:?subject='+encodeURIComponent('Seleção: '+D.title)+'&body='+encodeURIComponent(msg())}},[document.createTextNode('Enviar por e-mail')]),
     el('button',{onclick:function(){send.classList.remove('open')}},[document.createTextNode('Voltar')])]),copied])]);
+var gp=location.pathname.split('/');if(gp.length===4&&gp[1]==='g'&&gp[3]===''&&location.protocol.indexOf('http')===0){
+  // Galeria servida pelo programa do fotógrafo: a seleção vai direto, sem copiar código.
+  var direct=el('button',{class:'primary',onclick:function(){direct.disabled=true;copied.textContent='Enviando...';
+    fetch('selecao',{method:'POST',headers:{'Content-Type':'text/plain'},body:msg()}).then(function(r){if(!r.ok)throw 0;copied.textContent='Enviada! O fotógrafo já recebeu a sua seleção.'},function(){throw 0}).catch(function(){copied.textContent='Não foi possível enviar agora. Copie o código e mande por mensagem.'}).then(function(){direct.disabled=false})}},[document.createTextNode('Enviar direto ao fotógrafo')]);
+  send.querySelector('.row').insertBefore(direct,send.querySelector('.row').firstChild)}
 app.appendChild(send);
 function selCode(){var fav=Object.keys(st.fav).filter(function(k){return st.fav[k]});var notes={};Object.keys(st.notes).forEach(function(k){notes[k]=st.notes[k]});
   var j=JSON.stringify({g:D.id,fav:fav,notes:notes});return 'NORVA-SELECAO:'+btoa(String.fromCharCode.apply(null,Array.from(new TextEncoder().encode(j))))}

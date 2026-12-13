@@ -594,3 +594,8 @@ input[type=range]:disabled { cursor: default; }
 .family-pick { display: flex; flex-direction: column; gap: 6px; }
 .family-cand { padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
 .family-cand:hover, .family-cand:focus-visible { border-color: var(--accent); }
+/* Galeria neste computador */
+.hosted { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(17, 23, 25, 0.35); }
+.hosted h4 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); }
+.hosted-list { display: flex; flex-direction: column; gap: 6px; }
+.hosted-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(17, 23, 25, 0.45); border: 1px solid var(--line); }

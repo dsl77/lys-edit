@@ -1,6 +1,6 @@
 [package]
 name = "lys-edit"
-version = "0.37.0"
+version = "0.38.0"
 description = "NORVA Pro — app desktop"
 edition = "2024"
 
@@ -20,6 +20,7 @@ trash = "5"
 rusqlite = { version = "0.37", features = ["bundled"] }
 notify-debouncer-mini = "0.8"
 serde = { version = "1", features = ["derive"] }
+tiny_http = "0.12"
 lys-core = { path = "../core-rs" }
 norva-tether = { path = "../tether-rs" }
 

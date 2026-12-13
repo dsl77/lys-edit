@@ -5,7 +5,7 @@ import { HelpDialog } from './ui/Help'
 import { LANGS, applyLang, initialLang, type Lang } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { findMissing, importFiles, loadAssets, loadPresets, mergeImported, saveAssets, savePresets } from './core/catalog'
-import { isDesktop, onCameraEvents, onWatchEvents, scanPaths, watchFolders } from './core/desktop'
+import { isDesktop, onCameraEvents, onGallerySelection, onWatchEvents, scanPaths, watchFolders } from './core/desktop'
 import { getCamera, loadCameraPrefs, setCamera, shootCamera, useCamera } from './core/tether'
 import { loadIngest, newInWatch, saveIngest, type IngestSettings } from './core/ingest'
 import type { AssetMeta, Preset } from './core/types'
@@ -15,6 +15,7 @@ import { BatchView } from './ui/BatchView'
 import { CullingView } from './ui/CullingView'
 import { EditorView } from './ui/EditorView'
 import { setSwapSource } from './core/source'
+import { applySelection, decodeSelection } from './core/gallery'
 import { ImportView } from './ui/ImportView'
 import { PeopleView } from './ui/PeopleView'
 
@@ -53,6 +54,23 @@ export default function App() {
   const [assets, setAssetsState] = useState<AssetMeta[]>([])
   const [presets, setPresetsState] = useState<Preset[]>([])
   // A troca de olhos (fotografia de família) busca a outra foto no catálogo aberto.
+  // Seleção que o cliente mandou direto da galeria servida por este computador.
+  useEffect(() => {
+    if (!isDesktop()) return
+    let off: (() => void) | undefined
+    let alive = true
+    void onGallerySelection((e) => {
+      const sel = decodeSelection(e.body)
+      if (!sel) return
+      const r = applySelection(assetsRef.current, sel, true)
+      setAssetsState(r.assets)
+      notify(`Seleção do cliente recebida: ${r.found} ${r.found === 1 ? 'foto marcada' : 'fotos marcadas'}. Veja em Selecionar, filtro Cliente.`)
+    }).then((f) => (alive ? (off = f) : f()))
+    return () => {
+      alive = false
+      off?.()
+    }
+  }, [])
   useEffect(() => setSwapSource((id) => assetsRef.current.find((a) => a.id === id)), [])
   const presetsRef = useRef(presets)
   presetsRef.current = presets
