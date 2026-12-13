@@ -154,6 +154,8 @@ export function buildExtraMask(
   imgW: number,
   imgH: number,
   edits?: MaskEdit[],
+  /** Foto em tons de cinza no tamanho da máscara: refina a borda do recorte (cabelo, contornos). */
+  guide?: (w: number, h: number) => Float32Array | undefined,
 ): FaceMask | undefined {
   if (!faces?.length && !person && !hasPersonEdits(edits)) return undefined
   const s = Math.min(1, MASK_SIDE / Math.max(imgW, imgH))
@@ -204,6 +206,8 @@ export function buildExtraMask(
     pctx.filter = `blur(${Math.max(1, Math.max(w, h) / 400).toFixed(1)}px)`
     pctx.drawImage(src, 0, 0, w, h)
     p = pctx.getImageData(0, 0, w, h).data
+    const g = guide?.(w, h)
+    if (g) refineEdge(p, g, w, h)
   }
 
   const data = new Uint8Array(w * h * 4)
@@ -214,4 +218,66 @@ export function buildExtraMask(
   }
   applyEdit(data, 1, editLayer(editsFor(edits, 'pessoa'), w, h))
   return { data, width: w, height: h }
+}
+
+/**
+ * Filtro guiado (He et al.): a borda da máscara passa a seguir as bordas da própria foto,
+ * o que segura fios de cabelo e contornos finos que o recorte em baixa resolução perde.
+ * Trabalha no canal alfa de p (RGBA), no lugar.
+ */
+export function refineEdge(p: Uint8ClampedArray, I: Float32Array, w: number, h: number) {
+  const N = w * h
+  const r = Math.max(2, Math.round(Math.max(w, h) / 220))
+  const eps = 0.0008
+  const P = new Float32Array(N)
+  for (let i = 0; i < N; i++) P[i] = p[i * 4 + 3] / 255
+  const tmp = new Float32Array(N)
+  const box = (src: Float32Array, out: Float32Array) => {
+    for (let y = 0; y < h; y++) {
+      let s = 0
+      const row = y * w
+      for (let x = 0; x <= Math.min(r, w - 1); x++) s += src[row + x]
+      for (let x = 0; x < w; x++) {
+        const lo = Math.max(0, x - r), hi = Math.min(w - 1, x + r)
+        tmp[row + x] = s / (hi - lo + 1)
+        if (x + r + 1 < w) s += src[row + x + r + 1]
+        if (x - r >= 0) s -= src[row + x - r]
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let s = 0
+      for (let y = 0; y <= Math.min(r, h - 1); y++) s += tmp[y * w + x]
+      for (let y = 0; y < h; y++) {
+        const lo = Math.max(0, y - r), hi = Math.min(h - 1, y + r)
+        out[y * w + x] = s / (hi - lo + 1)
+        if (y + r + 1 < h) s += tmp[(y + r + 1) * w + x]
+        if (y - r >= 0) s -= tmp[(y - r) * w + x]
+      }
+    }
+  }
+  const mI = new Float32Array(N), mP = new Float32Array(N), mIP = new Float32Array(N), mII = new Float32Array(N)
+  const IP = new Float32Array(N), II = new Float32Array(N)
+  for (let i = 0; i < N; i++) {
+    IP[i] = I[i] * P[i]
+    II[i] = I[i] * I[i]
+  }
+  box(I, mI)
+  box(P, mP)
+  box(IP, mIP)
+  box(II, mII)
+  const a = IP, b = II // reaproveita a memória
+  for (let i = 0; i < N; i++) {
+    const v = mII[i] - mI[i] * mI[i]
+    a[i] = (mIP[i] - mI[i] * mP[i]) / (v + eps)
+    b[i] = mP[i] - a[i] * mI[i]
+  }
+  box(a, mIP)
+  box(b, mII)
+  for (let i = 0; i < N; i++) {
+    const q = mIP[i] * I[i] + mII[i]
+    // Só mexe perto da borda: no miolo do objeto e longe dele, fica o recorte original.
+    const edge = P[i] > 0.02 && P[i] < 0.98 ? 1 : 0
+    const v = edge ? Math.min(1, Math.max(0, q)) : P[i]
+    p[i * 4 + 3] = Math.round(v * 255)
+  }
 }

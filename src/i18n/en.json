@@ -1302,5 +1302,7 @@
  "Pinte sobre a foto ou selecione um objeto com uma caixa. ESC desliga o pincel.": "Paint over the photo or select an object with a box. ESC turns the brush off.",
  "Arraste uma caixa em volta do objeto: a IA acha o contorno. Depois, pinte ou apague para corrigir.": "Drag a box around the object: the AI finds the outline. Then paint or erase to fix it.",
  "Pinte sobre a foto ou use Objeto para selecionar com uma caixa. Use Apagar para corrigir.": "Paint over the photo or use Object to select with a box. Use Erase to fix it.",
- "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No object found in that box. Try a tighter box around it."
+ "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No object found in that box. Try a tighter box around it.",
+ "Limpar halo da borda": "Clean edge halo",
+ "Tira a cor do fundo antigo que vaza no contorno da pessoa (o halo claro ou escuro em volta do cabelo e dos ombros).": "Removes the old background color bleeding into the person's outline (the light or dark halo around hair and shoulders)."
 }

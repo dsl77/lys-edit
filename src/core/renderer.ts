@@ -150,7 +150,7 @@ uniform float u_undereye, u_blemish, u_bgBlur, u_maxLod;
 uniform int u_bgMode; // 0 nenhum, 1 cor, 2 estúdio, 3 imagem
 uniform vec3 u_bgC1, u_bgC2;
 uniform sampler2D u_bg;
-uniform float u_bgAspect, u_photoAspect, u_bgImgBlur, u_bgEdge;
+uniform float u_bgAspect, u_photoAspect, u_bgImgBlur, u_bgEdge, u_bgDefringe;
 uniform sampler2D u_local; // um canal por ajuste local
 uniform int u_nLocal;
 uniform vec4 u_lExp, u_lCon, u_lTemp, u_lTint, u_lSat, u_lSharp;
@@ -274,6 +274,8 @@ void main() {
   }
   vec4 extra = u_hasExtra == 1 ? texture(u_extra, v_uv) : vec4(0.0, 1.0, 0.0, 1.0);
   float person = extra.g;
+  // Direção para dentro da pessoa (derivadas na tela), usada para limpar o halo da borda.
+  vec2 personDir = vec2(dFdx(person), dFdy(person));
 
   // Restauração de foto antiga: poeira e riscos (pontos muito diferentes do entorno) somem.
   if (u_restore > 0.0 && u_maxLod > 0.0) {
@@ -321,6 +323,14 @@ void main() {
       bg = textureLod(u_bg, uv + 0.5, u_bgImgBlur * 6.0).rgb;
     }
     float c = 0.5 - u_bgEdge * 0.35;
+    // Halo: na faixa da borda, a cor do fundo antigo vaza no contorno. Troca a cor desse
+    // pixel pela cor de um pouco mais para dentro da pessoa, mantendo o brilho dele.
+    if (u_bgDefringe > 0.0 && person > 0.02 && person < 0.98 && dot(personDir, personDir) > 1e-10) {
+      vec2 dir = normalize(personDir);
+      vec3 inner = textureLod(u_img, v_uv + dir * u_texel * 6.0 * u_scale, 1.0).rgb;
+      vec3 clean = inner * (luma(src) / max(luma(inner), 0.002));
+      src = mix(src, clamp(clean, 0.0, 1.0), u_bgDefringe * (1.0 - person));
+    }
     src = mix(bg, src, smoothstep(c - 0.18, c + 0.18, person));
   }
   vec3 orig = src;
@@ -1163,6 +1173,7 @@ export class Renderer {
     gl.uniform1f(this.u('u_photoAspect'), this.width / this.height)
     gl.uniform1f(this.u('u_bgImgBlur'), (a.bgImageBlur ?? 0) / 100)
     gl.uniform1f(this.u('u_bgEdge'), (a.bgEdge ?? 0) / 100)
+    gl.uniform1f(this.u('u_bgDefringe'), (a.bgDefringe ?? 50) / 100)
     gl.activeTexture(gl.TEXTURE0)
     gl.uniform2f(this.u('u_texel'), 1 / this.width, 1 / this.height)
     const f = (n: string, v: number) => gl.uniform1f(this.u(n), v)

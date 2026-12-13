@@ -331,6 +331,7 @@ export const HINTS: Record<string, string> = {
 
 /** Dicas dos controles deslizantes, pelo rótulo. */
 export const SLIDER_HINTS: Record<string, string> = {
+  "limpar halo da borda": "Tira a cor do fundo antigo que vaza no contorno da pessoa (o halo claro ou escuro em volta do cabelo e dos ombros).",
   "tamanho do pincel de corpo": "Tamanho do pincel do editor de corpo. Use maior que a área a mexer, para a deformação ficar suave.",
   "força do pincel de corpo": "Quanto cada passada do pincel de corpo deforma. Valores baixos dão mais controle.",
   "olhos vermelhos": "Tira o vermelho do flash nas pupilas, nos olhos que a IA encontrou.",

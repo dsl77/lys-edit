@@ -1270,6 +1270,7 @@ export function EditorView({ api }: { api: CatalogApi }) {
                 </>
               )}
               {adj.bgMode !== 'none' && <Slider label={cutting ? 'Borda do recorte (recortando…)' : 'Borda do recorte'} value={adj.bgEdge} min={-100} max={100} onChange={(v) => change('Fundo: borda', { bgEdge: v })} />}
+              {adj.bgMode !== 'none' && <Slider label="Limpar halo da borda" value={adj.bgDefringe ?? 50} min={0} max={100} defaultValue={50} onChange={(v) => change('Fundo: halo', { bgDefringe: v })} />}
               <div className="quiet">O novo fundo recebe os mesmos ajustes de luz e cor da foto. Confira os fios de cabelo em Máscaras (M).</div>
             </details>
           </>

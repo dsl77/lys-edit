@@ -75,7 +75,7 @@ export async function loadExtras(r: Renderer, asset: AssetMeta, isCurrent: () =>
     const thumb = await getThumbnail(asset.id)
     if (thumb) person = await personMask(asset.id, thumb)
   }
-  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height, adj.maskEdits))
+  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height, adj.maskEdits, (w, h) => grayGuide(r, w, h)))
   // Retoque por área: máscara e preenchimento (remover objeto, tatuagem) na resolução carregada.
   if (isCurrent()) r.setAreaMask(buildAreaMask(adj.areas, r.width, r.height))
   if (isCurrent() && adj.areas?.length) await updateFill(r, adj.areas, isCurrent).catch(() => false)
@@ -93,7 +93,30 @@ export async function refreshMasks(r: Renderer, asset: AssetMeta, withPerson: bo
     const thumb = await getThumbnail(asset.id)
     if (thumb) person = await personMask(asset.id, thumb)
   }
-  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height, adj.maskEdits))
+  if (isCurrent()) r.setExtraMask(buildExtraMask(asset.faces, person, r.width, r.height, adj.maskEdits, (w, h) => grayGuide(r, w, h)))
+}
+
+/**
+ * A foto em tons de cinza no tamanho pedido, lida de um nível reduzido da textura
+ * (só em memória), para refinar a borda do recorte da pessoa.
+ */
+function grayGuide(r: Renderer, w: number, h: number): Float32Array | undefined {
+  let level = 0
+  while (r.width / 2 ** (level + 1) >= w && level < 8) level++
+  const f = 2 ** level
+  const lw = Math.max(1, Math.floor(r.width / f)), lh = Math.max(1, Math.floor(r.height / f))
+  const px = r.readSource(0, 0, lw, lh, level)
+  if (!px) return undefined
+  const out = new Float32Array(w * h)
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(lh - 1, Math.floor(((y + 0.5) * lh) / h))
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(lw - 1, Math.floor(((x + 0.5) * lw) / w))
+      const i = (sy * lw + sx) * 4
+      out[y * w + x] = Math.sqrt(Math.max(0, 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]))
+    }
+  }
+  return out
 }
 
 /** Imagem de fundo da troca de fundo (só decodifica quando muda). */

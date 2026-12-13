@@ -1247,5 +1247,7 @@
  "Pinte sobre a foto ou selecione um objeto com uma caixa. ESC desliga o pincel.": "Pinta sobre la foto o selecciona un objeto con una caja. ESC apaga el pincel.",
  "Arraste uma caixa em volta do objeto: a IA acha o contorno. Depois, pinte ou apague para corrigir.": "Arrastra una caja alrededor del objeto: la IA encuentra el contorno. Después, pinta o borra para corregir.",
  "Pinte sobre a foto ou use Objeto para selecionar com uma caixa. Use Apagar para corrigir.": "Pinta sobre la foto o usa Objeto para seleccionar con una caja. Usa Borrar para corregir.",
- "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No encontré un objeto en esa caja. Prueba una caja más ajustada a su alrededor."
+ "Não encontrei um objeto nessa caixa. Tente uma caixa mais justa em volta dele.": "No encontré un objeto en esa caja. Prueba una caja más ajustada a su alrededor.",
+ "Limpar halo da borda": "Limpiar halo del borde",
+ "Tira a cor do fundo antigo que vaza no contorno da pessoa (o halo claro ou escuro em volta do cabelo e dos ombros).": "Quita el color del fondo antiguo que se filtra en el contorno de la persona (el halo claro u oscuro alrededor del cabello y los hombros)."
 }
